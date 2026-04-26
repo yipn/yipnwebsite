@@ -133,32 +133,6 @@ useEffect(() => {
   };
 }, []);
 
-// ─── Skeleton loader — shown while Firebase data is in flight ────────────
-if (loadingEvents) {
-  return (
-    <div className="yipn-events" style={{ backgroundColor: C.cream, minHeight: '100vh', padding: '80px 24px' }}>
-      <div style={{ maxWidth: 1180, margin: '0 auto' }}>
-        <div style={{ marginBottom: 40 }}>
-          <div style={{ height: 40, width: 280, borderRadius: 12, background: C.pale, marginBottom: 12 }} />
-          <div style={{ height: 18, width: 420, maxWidth: '100%', borderRadius: 8, background: C.pale, opacity: 0.6 }} />
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 24 }}>
-          {[0, 1, 2].map((i) => (
-            <div key={i} style={{ borderRadius: 20, overflow: 'hidden', border: `1px solid ${C.pale}`, background: C.white }}>
-              <div style={{ height: 200, background: `linear-gradient(90deg, ${C.pale} 25%, ${C.lightCream} 50%, ${C.pale} 75%)` }} />
-              <div style={{ padding: 20 }}>
-                <div style={{ height: 24, width: '70%', borderRadius: 8, background: C.pale, marginBottom: 10 }} />
-                <div style={{ height: 14, width: '90%', borderRadius: 6, background: C.pale, opacity: 0.6, marginBottom: 6 }} />
-                <div style={{ height: 14, width: '60%', borderRadius: 6, background: C.pale, opacity: 0.6 }} />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ——— Filtering ———
 const now = new Date();
 const upcoming = adminEvents
@@ -622,7 +596,7 @@ return (
         )}
 
         {/* Empty state */}
-        {filtered.length === 0 && (
+        {!loadingEvents && filtered.length === 0 && (
           <div style={{ textAlign: 'center', padding: '80px 24px', color: C.muted }}>
             <div style={{ fontSize: 52, marginBottom: 16 }}>🧘‍♀️</div>
             <p className="serif" style={{ fontSize: '1.6rem', color: C.dark, margin: '0 0 8px 0' }}>No events found</p>

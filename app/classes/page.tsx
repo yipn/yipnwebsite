@@ -90,15 +90,17 @@ export default function ClassesPage() {
       
       {/* ── 1. HERO SECTION ─────────────────────────────────────────────────── */}
       <section className="relative h-[40vh] min-h-[400px] w-full overflow-hidden flex items-center justify-center">
-        <Image 
-          src={normalizeImageUrl(settings?.classes?.heroUrl || "/images/hero/hero-yoga-park-real-std.webp")}
-          alt="Boutique Studio Hero"
-          fill
-          priority
-          placeholder="blur"
-          blurDataURL="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
-          className="object-cover"
-        />
+        {(!loading || settings?.classes?.heroUrl) && (
+          <Image 
+            src={normalizeImageUrl(settings?.classes?.heroUrl || "/images/hero/hero-yoga-park-real-std.webp")}
+            alt="Boutique Studio Hero"
+            fill
+            priority
+            placeholder="blur"
+            blurDataURL="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
+            className="object-cover"
+          />
+        )}
         <div className="absolute inset-0 bg-black/40 backdrop-blur-[1.6px]" />
         
         <div className="relative z-10 text-center px-6 max-w-4xl mx-auto">
@@ -128,6 +130,7 @@ export default function ClassesPage() {
         </div>
 
         <motion.div 
+          key={classes.length}
           className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"
           initial="hidden"
           whileInView="show"
@@ -201,12 +204,14 @@ export default function ClassesPage() {
               viewport={{ once: true }}
               className="relative aspect-video md:aspect-[4/5] rounded-[2rem] md:rounded-[3rem] overflow-hidden shadow-2xl group"
             >
-              <Image 
-                src={normalizeImageUrl(settings?.classes?.studioHeroUrl || "/images/cards/studio-hero.jpg")}
-                alt="Studio Sanctuary"
-                fill
-                className="object-cover transition-transform duration-1000 group-hover:scale-105"
-              />
+              {(!loading || settings?.classes?.studioHeroUrl) && (
+                <Image 
+                  src={normalizeImageUrl(settings?.classes?.studioHeroUrl || "/images/cards/studio-hero.jpg")}
+                  alt="Studio Sanctuary"
+                  fill
+                  className="object-cover transition-transform duration-1000 group-hover:scale-105"
+                />
+              )}
               <div className="absolute inset-0 ring-1 ring-inset ring-black/10 rounded-[3rem]" />
             </motion.div>
 

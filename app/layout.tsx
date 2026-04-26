@@ -3,6 +3,7 @@ import { Lora, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import { Analytics } from "@vercel/analytics/react";
 
 const bodyFont = Plus_Jakarta_Sans({
   variable: "--font-body",
@@ -91,6 +92,7 @@ export default function RootLayout({
             {children}
           </main>
           <Footer />
+          <Analytics />
         </div>
       </body>
     </html>
