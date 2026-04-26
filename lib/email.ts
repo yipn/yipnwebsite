@@ -248,6 +248,399 @@ export async function sendContactNotification(data: { name: string; email: strin
   });
 }
 
+// ─── Palette (inline-safe hex values) ────────────────────────────────────────
+const C = {
+  espresso: '#66371B', // Using exact theme dark
+  dark:     '#66371B', // exact theme dark
+  tan:      '#8A6240', // exact theme tan
+  muted:    '#9B7A5C', // exact theme muted
+  cream:    '#F7F1E1', // exact theme cream
+  divider:  '#E8DCC8', // exact theme pale
+  accent:   '#7ACC7A', // exact theme accent (was #D2A569)
+  white:    '#FFFFFF',
+  bodyBg:   '#F0EAD8', // exact theme light cream
+};
+
+// ─── Single ticket row for the summary block ─────────────────────────────────
+function ticketRow(t: { attendeeName: string; ticketId: string }, isLast: boolean): string {
+  return `
+    <tr>
+      <td style="
+        padding: 16px 0;
+        ${isLast ? '' : `border-bottom: 1px solid ${C.divider};`}
+        vertical-align: middle;
+      ">
+        <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
+          <tr>
+            <td>
+              <span style="
+                display: inline-block;
+                background-color: ${C.accent};
+                color: ${C.espresso};
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                font-size: 9px;
+                font-weight: bold;
+                letter-spacing: 1.5px;
+                text-transform: uppercase;
+                padding: 3px 10px;
+                border-radius: 20px;
+                margin-bottom: 6px;
+              ">Admit One</span>
+              <p style="
+                margin: 0;
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                font-size: 16px;
+                font-weight: bold;
+                color: ${C.dark};
+                line-height: 1.3;
+              ">${t.attendeeName}</p>
+            </td>
+            <td style="text-align: right; vertical-align: bottom; white-space: nowrap;">
+              <span style="
+                font-family: 'Courier New', Courier, monospace;
+                font-size: 11px;
+                color: ${C.muted};
+                background-color: ${C.cream};
+                border: 1px solid ${C.divider};
+                border-radius: 4px;
+                padding: 4px 8px;
+                letter-spacing: 0.5px;
+              ">#${t.ticketId}</span>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  `;
+}
+
+// ─── Full HTML email ──────────────────────────────────────────────────────────
+function buildHtml({
+  appUrl,
+  name,
+  tickets,
+  eventTitle,
+  year,
+}: {
+  appUrl: string;
+  name: string;
+  tickets: { attendeeName: string; ticketId: string }[];
+  eventTitle: string;
+  year: number;
+}): string {
+
+  const logoUrl   = `${appUrl}/images/logos/logo-black.png`;
+  const ticketRows = tickets
+    .map((t, i) => ticketRow(t, i === tickets.length - 1))
+    .join('');
+
+  const ticketWord = tickets.length === 1 ? 'ticket' : 'tickets';
+  const attachNote = tickets.length === 1
+    ? 'Your ticket is attached to this email as a PDF.'
+    : `All ${tickets.length} tickets are attached to this email as PDFs.`;
+
+  return /* html */`
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <title>Your Tickets — ${eventTitle}</title>
+</head>
+<body style="
+  margin: 0;
+  padding: 0;
+  background-color: ${C.bodyBg};
+  -webkit-text-size-adjust: 100%;
+">
+
+  <!-- Pre-header (hidden preview text in inbox) -->
+  <div style="display:none;font-size:1px;color:${C.bodyBg};line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">
+    Your ${ticketWord} for ${eventTitle} are ready — present the QR code at the entrance.
+  </div>
+
+  <!-- Outer wrapper -->
+  <table width="100%" cellpadding="0" cellspacing="0" role="presentation"
+         style="background-color:${C.bodyBg}; padding: 40px 16px;">
+    <tr>
+      <td align="center">
+
+        <!-- Email card -->
+        <table width="600" cellpadding="0" cellspacing="0" role="presentation"
+               style="
+                 max-width: 600px;
+                 width: 100%;
+                 border-radius: 16px;
+                 overflow: hidden;
+                 border: 1px solid ${C.divider};
+               ">
+
+          <!-- ═══ HEADER ════════════════════════════════════════════════════ -->
+          <tr>
+            <td style="background-color: ${C.espresso}; padding: 0;">
+
+              <!-- Top stripe -->
+              <div style="height: 4px; background-color: ${C.accent};"></div>
+
+              <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
+                <tr>
+                  <!-- Logo -->
+                  <td style="padding: 32px 36px 20px;" align="center">
+                    <img
+                      src="${logoUrl}"
+                      alt="Yoga in the Park Nairobi"
+                      width="72"
+                      height="72"
+                      style="display: block; border: 0; border-radius: 50%; background-color: ${C.accent}; padding: 2px;"
+                    />
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding: 0 36px 12px;">
+                    <p style="
+                      margin: 0;
+                      font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                      font-size: 11px;
+                      font-weight: bold;
+                      letter-spacing: 3px;
+                      text-transform: uppercase;
+                      color: ${C.accent};
+                    ">Yoga in the Park Nairobi</p>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding: 0 36px 10px;">
+                    <h1 style="
+                      margin: 0;
+                      font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                      font-size: 28px;
+                      font-weight: bold;
+                      color: ${C.white};
+                      letter-spacing: 0.5px;
+                      line-height: 1.2;
+                    ">${eventTitle}</h1>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding: 0 36px 32px;">
+                    <!-- "Your tickets are ready" pill -->
+                    <span style="
+                      display: inline-block;
+                      background-color: rgba(122,204,122,0.18);
+                      border: 1px solid ${C.accent};
+                      color: ${C.accent};
+                      font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                      font-size: 11px;
+                      font-weight: bold;
+                      letter-spacing: 2px;
+                      text-transform: uppercase;
+                      padding: 6px 18px;
+                      border-radius: 20px;
+                    ">Your ${ticketWord} are ready</span>
+                  </td>
+                </tr>
+              </table>
+
+            </td>
+          </tr>
+
+          <!-- ═══ BODY ══════════════════════════════════════════════════════ -->
+          <tr>
+            <td style="background-color: ${C.white}; padding: 40px 36px 32px;">
+
+              <!-- Greeting -->
+              <h2 style="
+                margin: 0 0 12px 0;
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                font-size: 20px;
+                font-weight: bold;
+                color: ${C.dark};
+              ">Hello, ${name} 👋</h2>
+
+              <p style="
+                margin: 0 0 32px 0;
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                font-size: 15px;
+                line-height: 1.7;
+                color: ${C.tan};
+              ">
+                We are so glad to have you joining us. ${attachNote}
+                Simply present the QR code at the entrance and you're all set.
+              </p>
+
+              <!-- ── Ticket summary block ── -->
+              <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="
+                border: 1px solid ${C.divider};
+                border-radius: 12px;
+                overflow: hidden;
+                margin-bottom: 32px;
+              ">
+                <!-- Block header -->
+                <tr>
+                  <td style="
+                    background-color: ${C.cream};
+                    border-bottom: 1px solid ${C.divider};
+                    padding: 12px 20px;
+                  ">
+                    <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
+                      <tr>
+                        <td>
+                          <p style="
+                            margin: 0;
+                            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                            font-size: 10px;
+                            font-weight: bold;
+                            letter-spacing: 2px;
+                            text-transform: uppercase;
+                            color: ${C.muted};
+                          ">Ticket Summary</p>
+                        </td>
+                        <td align="right">
+                          <span style="
+                            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                            font-size: 11px;
+                            color: ${C.muted};
+                          ">${tickets.length} ${ticketWord}</span>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <!-- Ticket rows -->
+                <tr>
+                  <td style="padding: 0 20px; background-color: ${C.white};">
+                    <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
+                      ${ticketRows}
+                    </table>
+                  </td>
+                </tr>
+
+                <!-- Block footer: scan reminder -->
+                <tr>
+                  <td style="
+                    background-color: ${C.cream};
+                    border-top: 1px dashed ${C.divider};
+                    padding: 14px 20px;
+                  ">
+                    <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
+                      <tr>
+                        <td width="28" style="vertical-align: middle; padding-right: 10px;">
+                          <!-- QR icon (inline SVG) -->
+                          <svg width="22" height="22" viewBox="0 0 22 22" fill="none"
+                               xmlns="http://www.w3.org/2000/svg"
+                               style="display:block;">
+                            <rect x="1" y="1" width="8" height="8" rx="1.5"
+                                  stroke="${C.tan}" stroke-width="1.5" fill="none"/>
+                            <rect x="3.5" y="3.5" width="3" height="3"
+                                  fill="${C.tan}" rx="0.5"/>
+                            <rect x="13" y="1" width="8" height="8" rx="1.5"
+                                  stroke="${C.tan}" stroke-width="1.5" fill="none"/>
+                            <rect x="15.5" y="3.5" width="3" height="3"
+                                  fill="${C.tan}" rx="0.5"/>
+                            <rect x="1" y="13" width="8" height="8" rx="1.5"
+                                  stroke="${C.tan}" stroke-width="1.5" fill="none"/>
+                            <rect x="3.5" y="15.5" width="3" height="3"
+                                  fill="${C.tan}" rx="0.5"/>
+                            <rect x="13" y="13" width="3" height="3" fill="${C.tan}" rx="0.5"/>
+                            <rect x="13" y="17" width="3" height="3" fill="${C.tan}" rx="0.5"/>
+                            <rect x="17" y="13" width="3" height="3" fill="${C.tan}" rx="0.5"/>
+                            <rect x="17" y="17" width="3" height="3" fill="${C.tan}" rx="0.5"/>
+                          </svg>
+                        </td>
+                        <td style="vertical-align: middle;">
+                          <p style="
+                            margin: 0;
+                            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                            font-size: 12px;
+                            color: ${C.tan};
+                            line-height: 1.5;
+                          ">
+                            Open the attached PDF and present the QR code at the entrance.
+                            Screenshots work too.
+                          </p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Closing note -->
+              <p style="
+                margin: 0 0 8px 0;
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                font-size: 15px;
+                color: ${C.tan};
+                line-height: 1.6;
+              ">
+                We look forward to seeing you on the mat. Come with an open heart and leave feeling lighter.
+              </p>
+              <p style="
+                margin: 0;
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                font-size: 15px;
+                line-height: 1.6;
+              ">
+                <span style="font-weight: bold; color: ${C.dark};">In light and wellness,</span><br/>
+                <span style="color: ${C.tan};">The YIPN Team</span>
+              </p>
+
+            </td>
+          </tr>
+
+          <!-- ═══ FOOTER ════════════════════════════════════════════════════ -->
+          <tr>
+            <td style="
+              background-color: ${C.espresso};
+              padding: 28px 36px;
+              text-align: center;
+            ">
+              <!-- rule -->
+              <div style="height: 1px; background-color: rgba(122,204,122,0.3); margin-bottom: 20px;"></div>
+
+              <p style="
+                margin: 0 0 6px 0;
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                font-size: 13px;
+                font-weight: bold;
+                color: ${C.accent};
+                letter-spacing: 1px;
+              ">Yoga in the Park Nairobi</p>
+
+              <p style="
+                margin: 0 0 16px 0;
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                font-size: 12px;
+                color: rgba(155,122,92,0.8);
+                line-height: 1.6;
+              ">Nairobi, Kenya</p>
+
+              <p style="
+                margin: 0;
+                font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+                font-size: 11px;
+                color: rgba(155,122,92,0.55);
+              ">
+                &copy; ${year} Yoga in the Park Nairobi. All rights reserved.<br/>
+                You received this email because you purchased a ticket on our platform.
+              </p>
+            </td>
+          </tr>
+
+        </table>
+        <!-- /Email card -->
+
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+  `;
+}
+
+// ─── Exported mailer ──────────────────────────────────────────────────────────
 export async function sendTicketEmail({
   to,
   name,
@@ -260,61 +653,27 @@ export async function sendTicketEmail({
   pdfBuffers: Buffer[];
 }) {
   if (!hasSmtpConfig()) {
-    console.warn(`[Newsletter] SMTP not configured. Ticket email to ${to} skipped.`);
+    console.warn(`[Tickets] SMTP not configured. Email to ${to} skipped.`);
     return { success: true, mocked: true };
   }
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || '';
-  const htmlContent = `
-    <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #E8DCC8; border-radius: 16px; overflow: hidden; background-color: #F7F1E1;">
-      
-      <!-- Header -->
-      <div style="background-color: #66371B; color: #FFFFFF; padding: 40px 24px; text-align: center;">
-        <h1 style="margin: 0; font-size: 26px; letter-spacing: 2px; text-transform: uppercase;">Yoga in the Park</h1>
-        <p style="margin: 12px 0 0 0; font-size: 14px; letter-spacing: 1px; color: #E8DCC8;">YOUR EVENT TICKETS</p>
-      </div>
-      
-      <!-- Body -->
-      <div style="padding: 40px 32px; color: #66371B; background-color: #FFFFFF;">
-        <h2 style="margin-top: 0; font-size: 20px;">Hello ${name},</h2>
-        <p style="font-size: 16px; line-height: 1.6; color: #8A6240;">We are thrilled to have you join us. Your tickets have been successfully generated and are attached to this email as PDFs.</p>
-        
-        <div style="background-color: #F7F1E1; border-left: 4px solid #8A6240; border-radius: 8px; padding: 24px; margin: 32px 0;">
-          <p style="margin: 0 0 16px 0; font-size: 12px; font-weight: bold; color: #9B7A5C; letter-spacing: 1.5px; text-transform: uppercase;">Ticket Summary</p>
-          ${tickets.map(t => `
-            <div style="margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #E8DCC8;">
-              <p style="margin: 0 0 4px 0; font-size: 16px; font-weight: bold; color: #66371B;">${t.attendeeName}</p>
-              <p style="margin: 0; font-size: 13px; color: #8A6240; font-family: monospace;">TICKET ID: ${t.ticketId}</p>
-            </div>
-          `).join('')}
-        </div>
+  const appUrl     = (process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/$/, '');
+  const eventTitle = tickets[0]?.eventTitle || 'Yoga in the Park';
+  const year       = new Date().getFullYear();
 
-        <p style="font-size: 15px; line-height: 1.6; color: #8A6240;">Please present the attached PDF(s) on your mobile device at the entrance. You can also download them directly from your booking confirmation page.</p>
-        
-        <div style="margin-top: 40px;">
-          <p style="margin: 0; font-size: 15px; font-weight: bold; color: #66371B;">In light and wellness,</p>
-          <p style="margin: 4px 0 0 0; font-size: 15px; color: #8A6240;">The YIPN Team</p>
-        </div>
-      </div>
-      
-      <!-- Footer -->
-      <div style="background-color: #F7F1E1; padding: 24px; text-align: center; border-top: 1px solid #E8DCC8;">
-        <p style="margin: 0; color: #9B7A5C; font-size: 12px; font-weight: bold;">&copy; ${new Date().getFullYear()} Yoga in the Park Nairobi</p>
-        <p style="margin: 8px 0 0 0; color: #9B7A5C; font-size: 12px;">Nairobi, Kenya</p>
-      </div>
-    </div>
-  `;
+  const htmlContent = buildHtml({ appUrl, name, tickets, eventTitle, year });
 
-  const attachments = tickets.map((t, idx) => ({
+  const attachments = tickets.map((t: any, idx: number) => ({
     filename: `Ticket-${t.ticketId}.pdf`,
-    content: pdfBuffers[idx],
+    content:  pdfBuffers[idx],
+    contentType: 'application/pdf',
   }));
 
   return await transporter.sendMail({
-    from: `"Yoga in the Park" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`,
+    from:        `"Yoga in the Park Nairobi" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`,
     to,
-    subject: `Your Tickets for ${tickets[0]?.eventTitle || 'Yoga in the Park'}`,
-    html: htmlContent,
+    subject:     `Your ${tickets.length === 1 ? 'ticket' : 'tickets'} for ${eventTitle} ✓`,
+    html:        htmlContent,
     attachments,
   });
 }

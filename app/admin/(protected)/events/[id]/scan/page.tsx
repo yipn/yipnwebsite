@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef, use } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
-import { CheckCircle, XCircle, AlertTriangle, Scan, RefreshCcw, ArrowLeft } from 'lucide-react';
+import { CheckCircle, XCircle, AlertTriangle, RefreshCcw, ArrowLeft, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 
 export default function EventScannerPage({ params }: { params: Promise<{ id: string }> }) {
@@ -11,63 +11,25 @@ export default function EventScannerPage({ params }: { params: Promise<{ id: str
   const [isScanning, setIsScanning] = useState(false);
   const [error, setError] = useState('');
   const scannerRef = useRef<Html5Qrcode | null>(null);
-
-  useEffect(() => {
-    const initScanner = async () => {
-      scannerRef.current = new Html5Qrcode("qr-reader");
-    };
-    initScanner();
-    return () => {
-      if (scannerRef.current && scannerRef.current.isScanning) {
-        scannerRef.current.stop().catch(console.error);
-      }
-    };
-  }, []);
-
-  const startScanner = async () => {
-    if (!scannerRef.current) return;
-    try {
-      setIsScanning(true);
-      setError('');
-      setScanResult(null);
-      await scannerRef.current.start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 250, height: 250 } },
-        (decodedText: string) => {
-           handleScan(decodedText);
-        },
-        (errorMessage: string) => {
-           // Ignore parse errors
-        }
-      );
-    } catch (err) {
-      console.error(err);
-      setError('Camera access denied or unavailable. Ensure you are on HTTPS.');
-      setIsScanning(false);
-    }
-  };
-
-  const stopScanner = async () => {
-    if (scannerRef.current && scannerRef.current.isScanning) {
-      await scannerRef.current.stop();
-      setIsScanning(false);
-    }
-  };
+  const [isInitializing, setIsInitializing] = useState(true);
 
   const handleScan = async (data: string) => {
     try {
-      stopScanner();
-      
+      if (scannerRef.current && scannerRef.current.isScanning) {
+        await scannerRef.current.stop();
+        setIsScanning(false);
+      }
+
       let ticketId = data;
       try {
         const parsed = JSON.parse(data);
         if (parsed.ticketId) ticketId = parsed.ticketId;
-      } catch(e) {}
-      
+      } catch (e) { }
+
       const res = await fetch('/api/tickets/verify', {
-         method: 'POST',
-         headers: { 'Content-Type': 'application/json' },
-         body: JSON.stringify({ ticketId, expectedEventId: id })
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticketId, expectedEventId: id })
       });
       const result = await res.json();
       setScanResult(result);
@@ -76,77 +38,157 @@ export default function EventScannerPage({ params }: { params: Promise<{ id: str
     }
   };
 
+  const startScanner = async () => {
+    if (!scannerRef.current) return;
+    try {
+      setIsScanning(true);
+      setError('');
+      setScanResult(null);
+
+      await scannerRef.current.start(
+        { facingMode: "environment" },
+        { fps: 15 }, // Removed qrbox so it scans the whole video feed and we can do a custom overlay
+        (decodedText: string) => {
+          handleScan(decodedText);
+        },
+        (errorMessage: string) => {
+          // Ignore background scan errors
+        }
+      );
+    } catch (err) {
+      console.error(err);
+      setError('Camera access denied. Ensure you are on a secure HTTPS connection and have granted camera permissions.');
+      setIsScanning(false);
+    } finally {
+      setIsInitializing(false);
+    }
+  };
+
+  useEffect(() => {
+    // Small timeout ensures the DOM node is fully ready
+    const timer = setTimeout(() => {
+      scannerRef.current = new Html5Qrcode("qr-reader");
+      startScanner();
+    }, 200);
+
+    return () => {
+      clearTimeout(timer);
+      if (scannerRef.current && scannerRef.current.isScanning) {
+        scannerRef.current.stop().catch(console.error);
+      }
+    };
+  }, []);
+
   return (
     <div className="max-w-md mx-auto py-10 px-4 animate-in fade-in duration-500">
-       <div className="mb-6 flex items-center gap-4">
-         <Link href={`/admin/events/${id}`} className="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center text-[var(--color-dark)] hover:bg-[var(--color-pale)] transition-colors">
-           <ArrowLeft size={18} />
-         </Link>
-         <h1 className="text-2xl font-bold text-[var(--color-dark)] m-0">Event Scanner</h1>
-       </div>
-       
-       {!isScanning && !scanResult && (
-         <div className="text-center bg-white p-8 rounded-2xl shadow-sm border border-[var(--color-pale)]">
-           <Scan size={48} className="mx-auto text-[var(--color-muted)] mb-4" />
-           <p className="text-sm text-[var(--color-muted)] mb-6">Ready to scan tickets for this event.</p>
-           <button onClick={startScanner} className="w-full py-4 bg-[var(--color-tan)] text-white font-bold rounded-xl shadow-lg hover:bg-[var(--color-dark)] transition-colors">
-             Start Camera
-           </button>
-         </div>
-       )}
+      <style dangerouslySetInnerHTML={{
+        __html: `
+         #qr-reader { border: none !important; }
+         #qr-reader video { 
+           width: 100% !important; 
+           height: 100% !important; 
+           object-fit: cover !important; 
+         }
+         @keyframes scanline {
+           0% { transform: translateY(0); opacity: 0; }
+           10% { opacity: 1; }
+           90% { opacity: 1; }
+           100% { transform: translateY(240px); opacity: 0; }
+         }
+         .animate-scanline {
+           animation: scanline 2s ease-in-out infinite;
+         }
+       `}} />
 
-       {isScanning && (
-         <div className="bg-[var(--color-dark)] rounded-2xl overflow-hidden relative shadow-xl">
-           <div id="qr-reader" className="w-full h-[400px]"></div>
-           <button onClick={stopScanner} className="absolute bottom-4 left-1/2 -translate-x-1/2 px-6 py-2 bg-white/20 backdrop-blur text-white font-bold rounded-full text-sm hover:bg-white/30 transition-colors">
-             Cancel
-           </button>
-         </div>
-       )}
+      <div className="mb-6 flex items-center gap-4">
+        <Link href={`/admin/events/${id}`} className="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center text-[var(--color-dark)] hover:bg-[var(--color-pale)] transition-colors">
+          <ArrowLeft size={18} />
+        </Link>
+        <h1 className="text-2xl font-bold text-[var(--color-dark)] m-0">Event Scanner</h1>
+      </div>
 
-       {scanResult && (
-         <div className="bg-white p-8 rounded-2xl shadow-xl border border-[var(--color-pale)] text-center animate-in fade-in zoom-in duration-300">
-           {scanResult.status === 'valid' && (
-             <>
-               <CheckCircle size={64} className="mx-auto text-[var(--color-accent)] mb-4" />
-               <h2 className="text-2xl font-bold text-[var(--color-dark)] mb-2">Valid Ticket</h2>
-               <p className="text-lg text-[var(--color-muted)] font-bold mb-6">{scanResult.attendeeName}</p>
-             </>
-           )}
-           {scanResult.status === 'used' && (
-             <>
-               <AlertTriangle size={64} className="mx-auto text-amber-500 mb-4" />
-               <h2 className="text-2xl font-bold text-[var(--color-dark)] mb-2">Already Checked In</h2>
-               <p className="text-lg text-[var(--color-muted)] font-medium mb-6">{scanResult.attendeeName}</p>
-             </>
-           )}
-           {scanResult.status === 'wrong_event' && (
-             <>
-               <XCircle size={64} className="mx-auto text-red-500 mb-4" />
-               <h2 className="text-2xl font-bold text-red-600 mb-2">Wrong Event!</h2>
-               <p className="text-gray-600 font-bold mb-2">{scanResult.attendeeName}</p>
-               <p className="text-sm text-gray-500 mb-6">{scanResult.message}</p>
-             </>
-           )}
-           {scanResult.status === 'invalid' && (
-             <>
-               <XCircle size={64} className="mx-auto text-gray-500 mb-4" />
-               <h2 className="text-2xl font-bold text-[var(--color-dark)] mb-2">Invalid Ticket</h2>
-               <p className="text-[var(--color-muted)] mb-6">QR code not recognized.</p>
-             </>
-           )}
-           
-           <button onClick={() => { setScanResult(null); startScanner(); }} className="w-full py-4 bg-[var(--color-dark)] text-white font-bold rounded-xl shadow-lg flex items-center justify-center gap-2 hover:bg-[var(--color-tan)] transition-colors">
-             <RefreshCcw size={18} /> Scan Next Ticket
-           </button>
-         </div>
-       )}
-       
-       {error && (
-         <div className="mt-4 p-4 bg-red-50 text-red-600 rounded-xl text-sm text-center font-medium">
-           {error}
-         </div>
-       )}
+      {isInitializing && !error && (
+        <div className="text-center bg-white p-12 rounded-2xl shadow-sm border border-[var(--color-pale)] flex flex-col items-center">
+          <Loader2 className="animate-spin text-[var(--color-accent)] mb-4" size={40} />
+          <p className="text-[var(--color-muted)] font-medium">Starting camera...</p>
+        </div>
+      )}
+
+      {/* WhatsApp / Google Lens Style Scanner UI */}
+      <div className={`relative w-full h-[60vh] max-h-[500px] bg-black rounded-3xl overflow-hidden shadow-xl ${scanResult || error || isInitializing ? 'hidden' : 'block'}`}>
+
+        <div id="qr-reader" className="absolute inset-0 w-full h-full"></div>
+
+        {/* Custom Overlay */}
+        <div className="absolute inset-0 pointer-events-none z-10 flex items-center justify-center overflow-hidden">
+          {/* The transparent cutout with dark shadow around it */}
+          <div className="relative w-64 h-64 rounded-2xl shadow-[0_0_0_4000px_rgba(0,0,0,0.55)] border border-white/10">
+
+            {/* Animated Scanning Line */}
+            <div className="absolute top-0 left-0 w-full h-1 bg-green-400 shadow-[0_0_12px_3px_rgba(74,222,128,0.6)] animate-scanline"></div>
+
+            {/* Corner brackets */}
+            <div className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-white rounded-tl-xl opacity-80"></div>
+            <div className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-white rounded-tr-xl opacity-80"></div>
+            <div className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-white rounded-bl-xl opacity-80"></div>
+            <div className="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-white rounded-br-xl opacity-80"></div>
+          </div>
+        </div>
+
+        <div className="absolute bottom-8 left-0 right-0 text-center z-20">
+          <p className="text-white font-medium tracking-wide drop-shadow-md bg-black/30 inline-block px-4 py-2 rounded-full backdrop-blur-sm text-sm">
+            Align QR code within frame
+          </p>
+        </div>
+      </div>
+
+      {scanResult && (
+        <div className="bg-white p-8 rounded-2xl shadow-xl border border-[var(--color-pale)] text-center animate-in zoom-in-95 duration-300">
+          {scanResult.status === 'valid' && (
+            <>
+              <CheckCircle size={64} className="mx-auto text-[#7ACC7A] mb-4" />
+              <h2 className="text-2xl font-bold text-[var(--color-dark)] mb-2">Valid Ticket</h2>
+              <p className="text-lg text-[var(--color-muted)] font-bold mb-6">{scanResult.attendeeName}</p>
+            </>
+          )}
+          {scanResult.status === 'used' && (
+            <>
+              <AlertTriangle size={64} className="mx-auto text-amber-500 mb-4" />
+              <h2 className="text-2xl font-bold text-[var(--color-dark)] mb-2">Already Checked In</h2>
+              <p className="text-lg text-[var(--color-muted)] font-medium mb-6">{scanResult.attendeeName}</p>
+            </>
+          )}
+          {scanResult.status === 'wrong_event' && (
+            <>
+              <XCircle size={64} className="mx-auto text-red-500 mb-4" />
+              <h2 className="text-2xl font-bold text-red-600 mb-2">Wrong Event!</h2>
+              <p className="text-gray-600 font-bold mb-2">{scanResult.attendeeName}</p>
+              <p className="text-sm text-gray-500 mb-6">{scanResult.message}</p>
+            </>
+          )}
+          {scanResult.status === 'invalid' && (
+            <>
+              <XCircle size={64} className="mx-auto text-gray-500 mb-4" />
+              <h2 className="text-2xl font-bold text-[var(--color-dark)] mb-2">Invalid Ticket</h2>
+              <p className="text-[var(--color-muted)] mb-6">QR code not recognized.</p>
+            </>
+          )}
+
+          <button onClick={() => { setScanResult(null); startScanner(); }} className="w-full py-4 bg-[var(--color-dark)] text-white font-bold rounded-xl shadow-lg flex items-center justify-center gap-2 hover:bg-[var(--color-tan)] transition-colors">
+            <RefreshCcw size={18} /> Scan Next Ticket
+          </button>
+        </div>
+      )}
+
+      {error && (
+        <div className="text-center bg-white p-8 rounded-2xl shadow-sm border border-red-200">
+          <AlertTriangle size={48} className="mx-auto text-red-500 mb-4" />
+          <p className="text-red-600 font-medium mb-6">{error}</p>
+          <button onClick={() => window.location.reload()} className="px-6 py-3 bg-[var(--color-dark)] text-white font-bold rounded-xl hover:bg-[var(--color-tan)] transition-colors">
+            Retry Camera
+          </button>
+        </div>
+      )}
     </div>
   );
 }
