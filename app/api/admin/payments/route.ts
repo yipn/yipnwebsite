@@ -87,8 +87,8 @@ export async function GET(request: Request) {
       return {
         id: doc.id,
         ...data,
-        customerName: data.meta?.name || 'Unknown',
-        itemName: type === 'ticket' ? (data.meta?.title || 'Event Ticket') : (data.meta?.productName || 'Shop Order'),
+        customerName: type === 'ticket' ? (data.meta?.attendees?.[0]?.name || data.meta?.name || 'Unknown') : (data.meta?.name || 'Unknown'),
+        itemName: type === 'ticket' ? (data.meta?.eventTitle || data.meta?.title || 'Event Ticket') : (data.meta?.productName || 'Shop Order'),
         date: data.createdAt?.toDate().toISOString(),
         timestamp: data.createdAt?.toMillis() || 0,
         paymentStatus: data.status // 'success', 'pending', 'failed'

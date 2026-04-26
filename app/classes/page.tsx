@@ -82,16 +82,8 @@ export default function ClassesPage() {
     fetchData();
   }, []);
 
-  if (loading) return (
-    <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: C.cream }}>
-      <motion.div 
-        animate={{ rotate: 360 }} 
-        transition={{ repeat: Infinity, duration: 1, ease: "linear" }}
-        className="w-12 h-12 border-4 rounded-full"
-        style={{ borderColor: C.tan, borderTopColor: 'transparent' }}
-      />
-    </div>
-  );
+  // Removed loading spinner to allow immediate rendering
+  // if (loading) return ...
 
   return (
     <div className="min-h-screen font-sans selection:bg-[var(--color-tan)] selection:text-white" style={{ backgroundColor: C.cream }}>

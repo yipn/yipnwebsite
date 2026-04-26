@@ -247,3 +247,74 @@ export async function sendContactNotification(data: { name: string; email: strin
     replyTo: data.email,
   });
 }
+
+export async function sendTicketEmail({
+  to,
+  name,
+  tickets,
+  pdfBuffers,
+}: {
+  to: string;
+  name: string;
+  tickets: any[];
+  pdfBuffers: Buffer[];
+}) {
+  if (!hasSmtpConfig()) {
+    console.warn(`[Newsletter] SMTP not configured. Ticket email to ${to} skipped.`);
+    return { success: true, mocked: true };
+  }
+
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || '';
+  const htmlContent = `
+    <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #E8DCC8; border-radius: 16px; overflow: hidden; background-color: #F7F1E1;">
+      
+      <!-- Header -->
+      <div style="background-color: #66371B; color: #FFFFFF; padding: 40px 24px; text-align: center;">
+        <h1 style="margin: 0; font-size: 26px; letter-spacing: 2px; text-transform: uppercase;">Yoga in the Park</h1>
+        <p style="margin: 12px 0 0 0; font-size: 14px; letter-spacing: 1px; color: #E8DCC8;">YOUR EVENT TICKETS</p>
+      </div>
+      
+      <!-- Body -->
+      <div style="padding: 40px 32px; color: #66371B; background-color: #FFFFFF;">
+        <h2 style="margin-top: 0; font-size: 20px;">Hello ${name},</h2>
+        <p style="font-size: 16px; line-height: 1.6; color: #8A6240;">We are thrilled to have you join us. Your tickets have been successfully generated and are attached to this email as PDFs.</p>
+        
+        <div style="background-color: #F7F1E1; border-left: 4px solid #8A6240; border-radius: 8px; padding: 24px; margin: 32px 0;">
+          <p style="margin: 0 0 16px 0; font-size: 12px; font-weight: bold; color: #9B7A5C; letter-spacing: 1.5px; text-transform: uppercase;">Ticket Summary</p>
+          ${tickets.map(t => `
+            <div style="margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #E8DCC8;">
+              <p style="margin: 0 0 4px 0; font-size: 16px; font-weight: bold; color: #66371B;">${t.attendeeName}</p>
+              <p style="margin: 0; font-size: 13px; color: #8A6240; font-family: monospace;">TICKET ID: ${t.ticketId}</p>
+            </div>
+          `).join('')}
+        </div>
+
+        <p style="font-size: 15px; line-height: 1.6; color: #8A6240;">Please present the attached PDF(s) on your mobile device at the entrance. You can also download them directly from your booking confirmation page.</p>
+        
+        <div style="margin-top: 40px;">
+          <p style="margin: 0; font-size: 15px; font-weight: bold; color: #66371B;">In light and wellness,</p>
+          <p style="margin: 4px 0 0 0; font-size: 15px; color: #8A6240;">The YIPN Team</p>
+        </div>
+      </div>
+      
+      <!-- Footer -->
+      <div style="background-color: #F7F1E1; padding: 24px; text-align: center; border-top: 1px solid #E8DCC8;">
+        <p style="margin: 0; color: #9B7A5C; font-size: 12px; font-weight: bold;">&copy; ${new Date().getFullYear()} Yoga in the Park Nairobi</p>
+        <p style="margin: 8px 0 0 0; color: #9B7A5C; font-size: 12px;">Nairobi, Kenya</p>
+      </div>
+    </div>
+  `;
+
+  const attachments = tickets.map((t, idx) => ({
+    filename: `Ticket-${t.ticketId}.pdf`,
+    content: pdfBuffers[idx],
+  }));
+
+  return await transporter.sendMail({
+    from: `"Yoga in the Park" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`,
+    to,
+    subject: `Your Tickets for ${tickets[0]?.eventTitle || 'Yoga in the Park'}`,
+    html: htmlContent,
+    attachments,
+  });
+}

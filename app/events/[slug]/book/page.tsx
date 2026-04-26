@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Calendar, MapPin, Clock, Ticket, Check, ChevronRight, X, ArrowLeft,
+  Calendar, MapPin, Clock, Ticket, Check, ArrowLeft, Plus, Minus
 } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { clientDb } from '@/lib/firebase/firestore';
@@ -21,31 +21,23 @@ interface YIPNEvent {
   endDate?: string;
   time: string;
   location: string;
-  locationDetail?: string;
   type: EventType;
   capacity: number;
-  registered: number;
   prices: { label: string; amount: number }[];
-  instructor: string;
   imageUrl: string;
   images?: string[];
-  tags: string[];
-  featured?: boolean;
+}
+
+interface Attendee {
+  name: string;
 }
 
 interface TicketInfo {
-  name: string;
+  attendees: Attendee[];
   email: string;
   phone: string;
-  quantity: number;
   priceTierIdx: number;
 }
-
-const generateTicketId = () => {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const seg = (n: number) => Array.from({ length: n }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-  return `YIPN-${seg(4)}-${seg(4)}`;
-};
 
 const formatDate = (date: string, endDate?: string) => {
   const fmt = (d: Date) => d.toLocaleDateString('en-KE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
@@ -60,13 +52,12 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
   const [event, setEvent] = useState<YIPNEvent | null>(null);
   const [loading, setLoading] = useState(true);
   const [ticketInfo, setTicketInfo] = useState<TicketInfo>({
-    name: '', email: '', phone: '', quantity: 1, priceTierIdx: 0,
+    attendees: [{ name: '' }], email: '', phone: '', priceTierIdx: 0,
   });
   const [checkoutStep, setCheckoutStep] = useState<'init' | 'waiting' | 'success'>('init');
   const [isProcessing, setIsProcessing] = useState(false);
-  const [paymentStatusMsg, setPaymentStatusMsg] = useState('');
-  const [lastOrderId, setLastOrderId] = useState('');
-  const [finalTicketId, setFinalTicketId] = useState('');
+  const [generatedTickets, setGeneratedTickets] = useState<{ticketId: string, attendeeName: string}[]>([]);
+  const [toastMessage, setToastMessage] = useState('');
 
   useEffect(() => {
     (async () => {
@@ -81,27 +72,73 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
     })();
   }, [slug]);
 
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(''), 5000);
+  };
+
+  const quantity = ticketInfo.attendees.length;
   const currentPrice = event?.prices[ticketInfo.priceTierIdx]?.amount || 0;
-  const totalPrice = currentPrice * ticketInfo.quantity;
+  const totalPrice = currentPrice * quantity;
+
+  const updateQuantity = (newQty: number) => {
+    if (newQty < 1 || newQty > 10) return;
+    const newAttendees = [...ticketInfo.attendees];
+    if (newQty > quantity) {
+      for (let i = quantity; i < newQty; i++) newAttendees.push({ name: '' });
+    } else {
+      newAttendees.splice(newQty);
+    }
+    setTicketInfo({ ...ticketInfo, attendees: newAttendees });
+  };
+
+  const updateAttendeeName = (index: number, name: string) => {
+    const newAttendees = [...ticketInfo.attendees];
+    newAttendees[index].name = name;
+    setTicketInfo({ ...ticketInfo, attendees: newAttendees });
+  };
+
+  const allNamesFilled = ticketInfo.attendees.every(a => a.name.trim().length > 0);
+
+  const generateTicketsBackend = async (reference?: string) => {
+    try {
+      const res = await fetch('/api/tickets/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference, event, ticketInfo })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setGeneratedTickets(data.tickets);
+        setCheckoutStep('success');
+        showToast('Tickets have been sent to your email!');
+      } else {
+        alert('Payment confirmed, but ticket generation failed. Please contact support.');
+        setCheckoutStep('success');
+      }
+    } catch (err) {
+      alert('Error connecting to ticket service.');
+    }
+  };
 
   const handlePurchase = async () => {
-    if (!event || !ticketInfo.name || !ticketInfo.email) return;
+    if (!event || !allNamesFilled || !ticketInfo.email) return;
 
     if (totalPrice === 0) {
-      setFinalTicketId(generateTicketId());
-      setCheckoutStep('success'); // Free event bypasses M-Pesa
+      setIsProcessing(true);
+      await generateTicketsBackend();
+      setIsProcessing(false);
       return;
     }
 
-    if (!ticketInfo.phone || ticketInfo.phone.replace(/\D/g, '').length < 9) {
+    if (!ticketInfo.phone || ticketInfo.phone.replace(/\\D/g, '').length < 9) {
       alert('Please enter a valid M-Pesa phone number.'); return;
     }
 
     setIsProcessing(true);
-    setPaymentStatusMsg('Initiating M-Pesa STK Push...');
 
     try {
-      let num = ticketInfo.phone.replace(/\D/g, '');
+      let num = ticketInfo.phone.replace(/\\D/g, '');
       if (num.startsWith('0')) num = '254' + num.slice(1);
       else if (num.length === 9) num = '254' + num;
 
@@ -112,7 +149,14 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
           amount: totalPrice,
           phone: num,
           type: 'event_ticket',
-          meta: { eventId: event.id, ...ticketInfo }
+          meta: { 
+            eventId: event.id,
+            eventTitle: event.title,
+            eventDate: event.date,
+            eventTime: event.time,
+            eventLocation: event.location,
+            ...ticketInfo 
+          }
         })
       });
       const pushData = await pushRes.json();
@@ -120,22 +164,19 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
       if (!pushRes.ok || !pushData.success) {
         alert('Payment failed: ' + (pushData.message || 'Unknown error'));
         setIsProcessing(false);
-        setPaymentStatusMsg('');
         return;
       }
 
-      setLastOrderId(pushData.reference);
       setCheckoutStep('waiting');
       setIsProcessing(false);
 
       // Listen for backend webhook updates
-      const unsub = onSnapshot(doc(clientDb, 'transactions', pushData.reference), (docSnap) => {
+      const unsub = onSnapshot(doc(clientDb, 'transactions', pushData.reference), async (docSnap) => {
         if (docSnap.exists()) {
           const status = docSnap.data().status;
           if (status === 'success') {
-            setFinalTicketId(generateTicketId());
-            setCheckoutStep('success');
             unsub();
+            await generateTicketsBackend(pushData.reference);
           } else if (status === 'failed') {
             alert('M-Pesa payment failed or was cancelled. Please try again.');
             setCheckoutStep('init');
@@ -147,7 +188,6 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
     } catch (err) {
       alert('Network error during checkout.');
       setIsProcessing(false);
-      setPaymentStatusMsg('');
     }
   };
 
@@ -158,15 +198,21 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
   );
 
   if (!event) return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--color-cream)] p-6 text-center font-body">
-      <h1 className="text-3xl font-bold text-[var(--color-dark)] mb-2 font-heading">Event Not Found</h1>
-      <p className="text-[var(--color-muted)] mb-8">The event you are looking for might have moved or ended.</p>
-      <Link href="/events" className="px-6 py-3 bg-[var(--color-dark)] text-white rounded-full font-bold transition-all hover:bg-[var(--color-tan)] hover:-translate-y-1">Return to Events</Link>
+    <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--color-cream)] p-6 text-center">
+      <h1 className="text-3xl font-bold text-[var(--color-dark)] mb-2">Event Not Found</h1>
+      <Link href="/events" className="px-6 py-3 bg-[var(--color-dark)] text-white rounded-full font-bold transition-all hover:bg-[var(--color-tan)]">Return to Events</Link>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-[var(--color-cream)] py-12 px-4 sm:px-6 lg:px-8 font-body">
+    <div className="min-h-screen bg-[var(--color-cream)] py-12 px-4 sm:px-6 lg:px-8 font-body relative">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed top-8 left-1/2 -translate-x-1/2 z-50 bg-[var(--color-accent)] text-[var(--color-dark)] px-6 py-3 rounded-full shadow-2xl font-bold text-sm flex items-center gap-2 animate-in fade-in slide-in-from-top-4">
+          <Check size={16} /> {toastMessage}
+        </div>
+      )}
+
       <div className="max-w-6xl mx-auto">
         <div className="flex items-center gap-4 mb-10">
           <button onClick={() => router.back()} className="w-12 h-12 flex items-center justify-center rounded-full bg-white shadow-sm text-[var(--color-dark)] hover:bg-[var(--color-pale)] transition-colors">
@@ -180,22 +226,34 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
 
         {checkoutStep === 'success' ? (
           <div className="max-w-3xl mx-auto bg-white rounded-[2.5rem] p-10 md:p-14 text-center shadow-xl border border-[var(--color-pale)]">
-            <div className="w-24 h-24 bg-[var(--color-accent)]/20 text-[var(--color-dark)] rounded-full flex items-center justify-center mx-auto mb-8 shadow-xl shadow-[var(--color-accent)]/10 animate-bounce">
+            <div className="w-24 h-24 bg-[var(--color-accent)]/20 text-[var(--color-dark)] rounded-full flex items-center justify-center mx-auto mb-8 animate-bounce">
               <Check size={48} className="text-[var(--color-dark)]" />
             </div>
             <h2 className="text-4xl font-bold text-[var(--color-dark)] mb-4 font-heading">See you in the park!</h2>
-            <p className="text-[var(--color-muted)] leading-relaxed mb-10 text-lg">
-              Your ticket has been generated. We've sent a confirmation to <span className="font-bold text-[var(--color-dark)]">{ticketInfo.email}</span>. Please present your digital ticket at the entry.
+            <p className="text-[var(--color-muted)] leading-relaxed mb-6 text-lg">
+              Your tickets have been generated and sent to <span className="font-bold text-[var(--color-dark)]">{ticketInfo.email}</span>.
             </p>
-            <div className="p-4 bg-[var(--color-cream)] border border-[var(--color-pale)] rounded-xl font-mono text-sm text-[var(--color-tan)] inline-block mb-10">
-              Ticket ID: {finalTicketId}
+            
+            <div className="mb-10 text-left bg-[var(--color-cream)] p-6 rounded-2xl border border-[var(--color-pale)]">
+               <h4 className="font-bold text-[var(--color-dark)] mb-4 uppercase text-xs tracking-widest">Your Tickets</h4>
+               <div className="space-y-3">
+                 {generatedTickets.map((t, i) => (
+                   <div key={i} className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 rounded-xl shadow-sm border border-[var(--color-pale)]">
+                      <div>
+                        <p className="font-bold text-[var(--color-dark)]">{t.attendeeName}</p>
+                        <p className="font-mono text-xs text-[var(--color-tan)]">{t.ticketId}</p>
+                      </div>
+                      <a href={`/api/tickets/${t.ticketId}/pdf`} download className="mt-2 sm:mt-0 px-4 py-2 bg-[var(--color-tan)] text-white text-xs font-bold rounded-lg hover:bg-[var(--color-dark)] transition-colors">
+                        Download PDF
+                      </a>
+                   </div>
+                 ))}
+               </div>
             </div>
+
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <button onClick={() => window.print()} className="px-8 py-4 bg-[var(--color-dark)] text-white rounded-2xl font-bold shadow-lg hover:bg-[var(--color-tan)] transition-all hover:-translate-y-1">
-                Save Digital Ticket
-              </button>
-              <Link href="/events" className="px-8 py-4 bg-[var(--color-cream)] text-[var(--color-dark)] rounded-2xl font-bold hover:bg-[var(--color-pale)] transition-all border border-[var(--color-pale)]">
-                More Events
+              <Link href="/events" className="px-8 py-4 bg-[var(--color-dark)] text-white rounded-2xl font-bold shadow-lg hover:bg-[var(--color-tan)] transition-all">
+                Browse More Events
               </Link>
             </div>
           </div>
@@ -230,23 +288,21 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
               <div className="bg-white rounded-[2rem] p-8 sm:p-10 shadow-lg shadow-[var(--color-dark)]/5 border border-[var(--color-pale)]">
                 {checkoutStep === 'init' ? (
                   <>
-                    <h3 className="text-xl font-bold text-[var(--color-dark)] mb-8 flex items-center gap-3">
-                      <Ticket className="text-[var(--color-tan)]" size={24} /> Attendee Details
-                    </h3>
-                    <div className="space-y-6">
-                      <div>
-                        <label className="block text-[11px] font-bold text-[var(--color-muted)] uppercase tracking-widest mb-2">Full Name</label>
-                        <input 
-                          type="text" 
-                          placeholder="Jane Doe"
-                          className="w-full bg-[var(--color-cream)] border-none rounded-2xl px-5 py-4 text-[var(--color-dark)] focus:ring-2 focus:ring-[var(--color-tan)] outline-none transition-all placeholder-[var(--color-muted)]/50"
-                          value={ticketInfo.name}
-                          onChange={(e) => setTicketInfo({ ...ticketInfo, name: e.target.value })}
-                        />
+                    <div className="flex justify-between items-center mb-8 border-b border-[var(--color-pale)] pb-6">
+                      <h3 className="text-xl font-bold text-[var(--color-dark)] flex items-center gap-3">
+                        <Ticket className="text-[var(--color-tan)]" size={24} /> Ticket Details
+                      </h3>
+                      <div className="flex items-center gap-3 bg-[var(--color-cream)] p-2 rounded-full border border-[var(--color-pale)]">
+                        <button onClick={() => updateQuantity(quantity - 1)} disabled={quantity <= 1} className="w-8 h-8 flex items-center justify-center rounded-full bg-white text-[var(--color-dark)] disabled:opacity-50 hover:bg-[var(--color-pale)] transition-colors"><Minus size={16}/></button>
+                        <span className="font-bold w-4 text-[var(--color-dark)] text-center">{quantity}</span>
+                        <button onClick={() => updateQuantity(quantity + 1)} disabled={quantity >= 10} className="w-8 h-8 flex items-center justify-center rounded-full bg-white text-[var(--color-dark)] disabled:opacity-50 hover:bg-[var(--color-pale)] transition-colors"><Plus size={16}/></button>
                       </div>
+                    </div>
+
+                    <div className="space-y-6">
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
-                          <label className="block text-[11px] font-bold text-[var(--color-muted)] uppercase tracking-widest mb-2">Email Address</label>
+                          <label className="block text-[11px] font-bold text-[var(--color-muted)] uppercase tracking-widest mb-2">Buyer Email</label>
                           <input 
                             type="email" 
                             placeholder="jane@example.com"
@@ -266,11 +322,27 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
                           />
                         </div>
                       </div>
+
+                      <div className="pt-4 space-y-4">
+                        <label className="block text-[11px] font-bold text-[var(--color-muted)] uppercase tracking-widest">Attendee Names</label>
+                        {ticketInfo.attendees.map((att, idx) => (
+                          <div key={idx} className="flex items-center gap-4">
+                             <div className="w-8 h-8 shrink-0 bg-[var(--color-pale)] rounded-full flex items-center justify-center text-xs font-bold text-[var(--color-dark)]">{idx + 1}</div>
+                             <input 
+                                type="text" 
+                                placeholder={`Attendee ${idx + 1} Name`}
+                                className="w-full bg-[var(--color-cream)] border-none rounded-2xl px-5 py-3 text-[var(--color-dark)] focus:ring-2 focus:ring-[var(--color-tan)] outline-none transition-all placeholder-[var(--color-muted)]/50"
+                                value={att.name}
+                                onChange={(e) => updateAttendeeName(idx, e.target.value)}
+                             />
+                          </div>
+                        ))}
+                      </div>
                     </div>
 
                     {event.prices.length > 1 && (
                       <div className="mt-10 pt-8 border-t border-[var(--color-pale)]">
-                        <label className="block text-[11px] font-bold text-[var(--color-muted)] uppercase tracking-widest mb-4">Select Ticket Type</label>
+                        <label className="block text-[11px] font-bold text-[var(--color-muted)] uppercase tracking-widest mb-4">Select Ticket Tier</label>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           {event.prices.map((p, i) => (
                             <button
@@ -288,13 +360,13 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
                   </>
                 ) : (
                   <div className="py-12 flex flex-col items-center justify-center text-center">
-                    <div className="w-16 h-16 border-4 border-[var(--color-pale)] border-t-[var(--color-accent)] rounded-full animate-spin mb-8" />
+                    <div className="w-16 h-16 border-4 border-[var(--color-pale)] border-t-[var(--color-tan)] rounded-full animate-spin mb-8" />
                     <h3 className="text-2xl font-bold text-[var(--color-dark)] mb-3 font-heading">Waiting for Payment...</h3>
-                    <p className="text-[var(--color-muted)] leading-relaxed max-w-sm">
+                    <p className="text-[var(--color-dark)]/70 leading-relaxed max-w-sm">
                       We've sent an M-Pesa prompt to <span className="font-bold text-[var(--color-dark)]">{ticketInfo.phone}</span>. Please enter your PIN to confirm your tickets.
                     </p>
                     <p className="text-xs text-[var(--color-tan)] mt-6 animate-pulse">Waiting for M-Pesa confirmation...</p>
-                    <button onClick={() => setCheckoutStep('init')} className="mt-8 text-sm font-bold text-[var(--color-muted)] hover:text-[var(--color-dark)] transition-colors">
+                    <button onClick={() => setCheckoutStep('init')} className="mt-8 text-sm font-bold text-[var(--color-dark)]/50 hover:text-[var(--color-dark)] transition-colors">
                       Cancel payment
                     </button>
                   </div>
@@ -306,25 +378,25 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
             <div className="lg:col-span-5">
               <div className="bg-[var(--color-dark)] text-white rounded-[2.5rem] p-8 sm:p-10 shadow-2xl sticky top-12 overflow-hidden border border-white/10">
                 <div className="absolute top-0 right-0 w-48 h-48 bg-white/5 rounded-full -mr-20 -mt-20 blur-2xl" />
-                <div className="absolute bottom-0 left-0 w-32 h-32 bg-[var(--color-accent)]/10 rounded-full -ml-16 -mb-16 blur-2xl" />
+                <div className="absolute bottom-0 left-0 w-32 h-32 bg-[var(--color-tan)]/10 rounded-full -ml-16 -mb-16 blur-2xl" />
 
                 <h3 className="text-2xl font-bold mb-8 font-heading relative z-10">Order Summary</h3>
 
                 <div className="space-y-6 mb-8 relative z-10">
                   <div className="flex justify-between items-center text-white/70 text-sm">
-                    <span>{event.prices[ticketInfo.priceTierIdx]?.label || 'Ticket'} × {ticketInfo.quantity}</span>
+                    <span>{event.prices[ticketInfo.priceTierIdx]?.label || 'Ticket'} × {quantity}</span>
                     <span className="font-bold text-white">KSh {totalPrice.toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between items-center text-white/70 text-sm">
                     <span>Platform Fee</span>
-                    <span className="font-bold text-[var(--color-accent)] uppercase text-[10px] tracking-widest">Included</span>
+                    <span className="font-bold text-[var(--color-tan)] uppercase text-[10px] tracking-widest">Included</span>
                   </div>
                 </div>
 
                 <div className="pt-8 border-t border-white/10 mb-8 relative z-10">
                   <div className="flex justify-between items-end">
                     <div>
-                      <p className="text-[10px] uppercase tracking-widest text-[var(--color-accent)] font-bold mb-1">Total Payable</p>
+                      <p className="text-[10px] uppercase tracking-widest text-[var(--color-tan)] font-bold mb-1">Total Payable</p>
                       <h4 className="text-4xl font-black font-heading tracking-tight">{totalPrice === 0 ? 'FREE' : `KSh ${totalPrice.toLocaleString()}`}</h4>
                     </div>
                   </div>
@@ -334,8 +406,8 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
                   <div className="relative z-10">
                     <button
                       onClick={handlePurchase}
-                      disabled={isProcessing || !ticketInfo.name || !ticketInfo.email}
-                      className="w-full py-5 bg-[var(--color-accent)] text-[var(--color-dark)] rounded-2xl font-bold text-lg shadow-[0_8px_30px_rgba(122,204,122,0.3)] hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 flex justify-center items-center gap-2"
+                      disabled={isProcessing || !allNamesFilled || !ticketInfo.email}
+                      className="w-full py-5 bg-[var(--color-tan)] text-white rounded-2xl font-bold text-lg shadow-[0_8px_30px_rgba(138,98,64,0.3)] hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 flex justify-center items-center gap-2"
                     >
                       {isProcessing ? 'Processing...' : (totalPrice === 0 ? 'Reserve Ticket' : 'Pay with M-Pesa')}
                     </button>

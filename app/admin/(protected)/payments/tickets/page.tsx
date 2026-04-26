@@ -46,7 +46,7 @@ export default function TicketsPaymentsPage() {
       i.email || i.meta?.email || '',
       i.phone || i.meta?.phone || '',
       i.itemName,
-      i.meta?.quantity || 1,
+      i.meta?.attendees?.length || i.meta?.quantity || 1,
       i.amount,
       i.paymentStatus
     ]);
@@ -129,7 +129,7 @@ export default function TicketsPaymentsPage() {
                     </div>
                     {item.orderNumber && <div className="text-[10px] font-mono text-blue-600 mt-1 bg-blue-50 w-fit px-1.5 py-0.5 rounded border border-blue-100">{item.orderNumber}</div>}
                   </td>
-                  <td className="px-6 py-4 text-[var(--admin-text)] font-medium text-sm">{item.meta?.quantity || 1}</td>
+                  <td className="px-6 py-4 text-[var(--admin-text)] font-medium text-sm">{item.meta?.attendees?.length || item.meta?.quantity || 1}</td>
                   <td className="px-6 py-4 font-bold text-[var(--admin-text)]">KSh {item.amount.toLocaleString()}</td>
                   <td className="px-6 py-4">
                     <span className={`badge ${

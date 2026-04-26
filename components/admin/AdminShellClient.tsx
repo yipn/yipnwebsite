@@ -27,6 +27,7 @@ const NAV = [
   { href: '/admin/events', label: 'Events', icon: CalendarDays },
   { href: '/admin/classes', label: 'Classes', icon: Dumbbell },
   { href: '/admin/media', label: 'Media Library', icon: Layers },
+  { href: '/admin/gallery', label: 'Gallery', icon: ImageIcon },
   { href: '/admin/blog', label: 'Blog', icon: FileText },
   { href: '/admin/newsletter', label: 'Newsletter', icon: Mail },
 ];
@@ -106,11 +107,11 @@ export default function AdminShellClient({ children }: { children: ReactNode }) 
                 onClick={() => setOpen(false)}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all group ${
                   isActive 
-                    ? 'bg-white/10 text-white shadow-sm' 
-                    : 'text-white/80 hover:text-white hover:bg-white/5'
+                    ? 'bg-white/20 text-white shadow-sm' 
+                    : 'text-white hover:text-white hover:bg-white/10'
                 }`}
               >
-                <Icon size={18} className={isActive ? 'text-[var(--admin-accent)]' : 'group-hover:text-white/80 transition-colors'} />
+                <Icon size={18} className={isActive ? 'text-[var(--admin-accent)]' : 'text-white group-hover:opacity-80 transition-colors'} />
                 {item.label}
               </Link>
             );
@@ -121,12 +122,12 @@ export default function AdminShellClient({ children }: { children: ReactNode }) 
             <button
               onClick={() => setPaymentsOpen(!paymentsOpen)}
               className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
-                pathname.includes('/payments/') ? 'text-white' : 'text-white/90 hover:text-white hover:bg-white/5'
+                pathname.includes('/payments/') ? 'bg-white/20 text-white shadow-sm' : 'text-white hover:text-white hover:bg-white/10'
               }`}
               aria-expanded={paymentsOpen}
             >
               <div className="flex items-center gap-3">
-                <CreditCard size={18} className={pathname.includes('/payments/') ? 'text-[var(--admin-accent)]' : 'group-hover:text-white/80 transition-colors'} />
+                <CreditCard size={18} className={pathname.includes('/payments/') ? 'text-[var(--admin-accent)]' : 'text-white group-hover:opacity-80 transition-colors'} />
                 Payments
               </div>
               <ChevronDown size={14} className={`transition-transform duration-200 ${paymentsOpen ? 'rotate-180' : ''}`} />
@@ -144,8 +145,8 @@ export default function AdminShellClient({ children }: { children: ReactNode }) 
                       onClick={() => setOpen(false)}
                       className={`text-xs block py-2 px-3 rounded-lg transition-colors ${
                         isSubActive 
-                          ? 'bg-white/10 text-white font-semibold' 
-                          : 'text-white/50 hover:text-white hover:bg-white/5'
+                          ? 'bg-white/20 text-white font-semibold' 
+                          : 'text-white hover:text-white hover:bg-white/10'
                       }`}
                     >
                       {subItem.label}
