@@ -30,32 +30,39 @@ export async function POST(request: Request) {
          return NextResponse.json({ success: false, message: 'Transaction not found' }, { status: 404 });
        }
        
-       const data = doc.data()!;
-       if (data.status !== 'success' && data.status !== 'completed') {
-          return NextResponse.json({ success: false, message: 'Transaction not completed' }, { status: 400 });
-       }
-       
-       if (data.ticketsGenerated) {
-          // Tickets already generated, return them.
-          const ticketsSnap = await adminDb.collection('tickets').where('transactionId', '==', reference).get();
-          const existingTickets = ticketsSnap.docs.map(d => ({ ...d.data(), id: d.id }));
-          return NextResponse.json({ success: true, tickets: existingTickets, message: 'Already generated' });
-       }
-       
-       attendees = data.meta.attendees || [{ name: data.meta.name }];
-       buyerEmail = data.meta.email;
-       buyerPhone = data.meta.phone;
-       
-       eventData = {
-          id: data.meta.eventId,
-          title: data.meta.eventTitle,
-          date: data.meta.eventDate,
-          time: data.meta.eventTime,
-          location: data.meta.eventLocation
-       };
-       
-       // Mark as generated
-       await txRef.update({ ticketsGenerated: true });
+        const data = doc.data()!;
+        if (data.status !== 'success' && data.status !== 'completed') {
+           return NextResponse.json({ success: false, message: 'Transaction not completed' }, { status: 400 });
+        }
+        
+        console.log(`Generating tickets for transaction ${reference}. Meta:`, JSON.stringify(data.meta));
+
+        if (data.ticketsGenerated) {
+           const ticketsSnap = await adminDb.collection('tickets').where('transactionId', '==', reference).get();
+           const existingTickets = ticketsSnap.docs.map(d => ({ ...d.data(), id: d.id }));
+           return NextResponse.json({ success: true, tickets: existingTickets, message: 'Already generated' });
+        }
+        
+        // Robust attendee extraction
+        if (data.meta.attendees && Array.isArray(data.meta.attendees) && data.meta.attendees.length > 0) {
+          attendees = data.meta.attendees;
+        } else {
+          attendees = [{ name: data.meta.name || 'Yogi' }];
+        }
+
+        buyerEmail = data.meta.email;
+        buyerPhone = data.phone || data.meta.phone;
+        
+        eventData = {
+           id: data.meta.eventId,
+           title: data.meta.eventTitle,
+           date: data.meta.eventDate,
+           time: data.meta.eventTime,
+           location: data.meta.eventLocation
+        };
+        
+        // Mark as generated
+        await txRef.update({ ticketsGenerated: true });
     } else {
        // Free event
        attendees = ticketInfo.attendees || [{ name: ticketInfo.name }];

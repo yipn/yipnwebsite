@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { collection, getDocs, query } from 'firebase/firestore';
@@ -10,30 +11,8 @@ import { normalizeImageUrl } from '@/lib/media';
 
 const toSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
-export interface ProductVariant {
-  id: string;
-  name: string;
-  type: 'color' | 'size' | 'text' | 'custom';
-  options: (string | { hex: string; name: string } | { hex: string; name: string; price: number } | { name: string; price: number })[];
-  priceModifier?: number;
-  imageUrl?: string;
-}
-
-type Product = {
-  id: string;
-  name: string;
-  price: number;
-  category: string;
-  imageUrl: string;
-  description?: string;
-  inStock?: boolean;
-  tags?: string[];
-  isActive?: boolean;
-  additionalUrls?: string[];
-  variants?: ProductVariant[];
-};
-
-type CartItem = Product & { qty: number; selectedVariants?: { [key: string]: string }; };
+import { Product, CartItem } from '@/lib/shop';
+import CartDrawer from '@/components/CartDrawer';
 
 const CATEGORIES = ['All', 'Mats', 'Clothing', 'Accessories', 'Wellness', 'Bundles'];
 
@@ -71,6 +50,7 @@ export default function ShopPage() {
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const router = useRouter();
 
   const [isSticky, setIsSticky] = useState(false);
   const heroRef = useRef<HTMLDivElement>(null);
@@ -90,7 +70,7 @@ export default function ShopPage() {
           const d = doc.data() as any;
           return {
             id: doc.id, name: d.name ?? 'Product', description: d.description ?? '', price: d.price ?? 0,
-            category: d.category ?? 'Shop', inStock: d.stock !== 0,
+            category: d.category ?? 'Shop', stock: d.stock ?? 999,
             imageUrl: normalizeImageUrl(d.images?.[0] ?? d.imageUrl ?? '/images/fallback.webp'),
             additionalUrls: (d.images ?? (d.imageUrl ? [d.imageUrl] : [])).map(normalizeImageUrl),
             tags: d.tags ?? [], isActive: true, variants: d.variants ?? [],
@@ -158,18 +138,25 @@ export default function ShopPage() {
   /* ── Cart helpers ────────────────────────────────────────── */
   const addToCart = useCallback((product: Product) => {
     setCart((prev) => {
-      const existing = prev.find((c) => c.id === product.id);
-      if (existing) return prev.map((c) => c.id === product.id ? { ...c, qty: c.qty + 1 } : c);
-      return [...prev, { ...product, qty: 1 }];
+      const existing = prev.find((c) => c.product.id === product.id);
+      if (existing) return prev.map((c) => c.product.id === product.id ? { ...c, quantity: c.quantity + 1 } : c);
+      return [...prev, { product, quantity: 1, selectedVariants: {}, totalPrice: product.price }];
     });
   }, []);
 
-  const removeFromCart = useCallback((id: string) => {
-    setCart((prev) => prev.filter((c) => c.id !== id));
+  const updateCartQty = useCallback((item: CartItem, qty: number) => {
+    setCart((prev) => {
+      if (qty <= 0) return prev.filter((i) => i !== item);
+      return prev.map((i) => i === item ? { ...i, quantity: qty } : i);
+    });
   }, []);
 
-  const cartTotal = cart.reduce((sum, c) => sum + c.price * c.qty, 0);
-  const cartCount = cart.reduce((sum, c) => sum + c.qty, 0);
+  const removeFromCart = useCallback((item: CartItem) => {
+    setCart((prev) => prev.filter((i) => i !== item));
+  }, []);
+
+  const cartTotal = cart.reduce((sum, c) => sum + (c.totalPrice || c.product.price) * c.quantity, 0);
+  const cartCount = cart.reduce((sum, c) => sum + c.quantity, 0);
 
   /* ── Cols class ──────────────────────────────────────────── */
   // We use inline CSS grid for the responsive columns
@@ -801,56 +788,13 @@ export default function ShopPage() {
           Cart Drawer
       ════════════════════════════════════════════════════════ */}
       {cartOpen && (
-        <>
-          <div className="shop-cart-backdrop" onClick={() => setCartOpen(false)} aria-hidden />
-          <div className="shop-cart-drawer" role="dialog" aria-label="Shopping cart" aria-modal>
-            <div className="shop-cart-header">
-              <h2>
-                Your Cart {cartCount > 0 && <span style={{ color: '#8a6240', fontWeight: 700 }}>({cartCount})</span>}
-              </h2>
-              <button type="button" className="shop-icon-btn" onClick={() => setCartOpen(false)} aria-label="Close cart">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
-
-            <div className="shop-cart-body">
-              {cart.length === 0 ? (
-                <p className="shop-cart-empty">Your cart is empty.</p>
-              ) : (
-                cart.map((item) => (
-                  <div key={item.id} className="shop-cart-item">
-                    <img src={item.imageUrl} alt={item.name} loading="lazy" />
-                    <div className="shop-cart-item__info">
-                      <p className="shop-cart-item__name">{item.name}</p>
-                      <p className="shop-cart-item__price">
-                        Ksh {(item.price * item.qty).toLocaleString()} {item.qty > 1 && <span style={{ color: '#9b7a5c', fontWeight: 400 }}>× {item.qty}</span>}
-                      </p>
-                    </div>
-                    <button type="button" className="shop-cart-item__remove" onClick={() => removeFromCart(item.id)} aria-label={`Remove ${item.name}`}>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <line x1="18" y1="6" x2="6" y2="18" />
-                        <line x1="6" y1="6" x2="18" y2="18" />
-                      </svg>
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {cart.length > 0 && (
-              <div className="shop-cart-footer">
-                <div className="shop-cart-footer__total">
-                  <span>Total</span>
-                  <span>Ksh {cartTotal.toLocaleString()}</span>
-                </div>
-                <button type="button" className="shop-checkout-btn">Proceed to Checkout</button>
-              </div>
-            )}
-          </div>
-        </>
+        <CartDrawer
+          cart={cart}
+          onClose={() => setCartOpen(false)}
+          onUpdateQty={updateCartQty}
+          onRemove={removeFromCart}
+          onCheckout={() => router.push('/checkout/products')}
+        />
       )}
     </>
   );
@@ -973,7 +917,7 @@ function ProductCard({
         />
 
         {/* OOS badge */}
-        {product.inStock === false && (
+        {product.stock === 0 && (
           <span className="shop-product-card__oos">Out of Stock</span>
         )}
 
@@ -982,13 +926,13 @@ function ProductCard({
           <button
             type="button"
             className="shop-atc-btn"
-            disabled={product.inStock === false}
+            disabled={product.stock === 0}
             onClick={(e) => {
               e.preventDefault();
               onAddToCart(product);
             }}
           >
-            {product.inStock === false ? 'Out of Stock' : '+ Add to Cart'}
+            {product.stock === 0 ? 'Out of Stock' : '+ Add to Cart'}
           </button>
         </div>
       </Link>

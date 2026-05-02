@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase/admin';
-import { payHeroFetch, resolvePayHeroStatus } from '@/lib/payhero';
 
 export async function GET(request: Request) {
   try {
@@ -54,20 +53,24 @@ export async function GET(request: Request) {
     }
 
     if (type === 'class') {
-      const snapshot = await db.collection('class_registrations')
-        .orderBy('registeredAt', 'desc')
+      const snapshot = await db.collection('transactions')
+        .where('type', '==', 'class_subscription')
         .get();
       
-      const items = snapshot.docs.map((doc: any) => ({
-        id: doc.id,
-        ...doc.data(),
-        // Normalize for table
-        customerName: doc.data().fullName,
-        itemName: doc.data().classTitle,
-        date: doc.data().registeredAt?.toDate().toISOString(),
-        amount: doc.data().classPrice || 1500,
-        status: doc.data().status || 'registered'
-      }));
+      const items = snapshot.docs.map((doc: any) => {
+        const d = doc.data();
+        return {
+          id: doc.id,
+          ...d,
+          customerName: d.meta?.name || d.meta?.fullName || 'Unknown',
+          itemName: d.meta?.planLabel || 'Class Subscription',
+          date: d.createdAt?.toDate().toISOString(),
+          timestamp: d.createdAt?.toMillis() || 0,
+          mpesaReceiptNumber: d.mpesaReceiptNumber || '',
+          status: d.status || 'pending'
+        };
+      });
+      items.sort((a: any, b: any) => b.timestamp - a.timestamp);
       return NextResponse.json({ items });
     }
 
@@ -96,54 +99,6 @@ export async function GET(request: Request) {
     });
 
     items.sort((a: any, b: any) => b.timestamp - a.timestamp);
-
-    // Sync pending items with PayHero in the background or await it if fast enough
-    const pendingItems = items.filter((i: any) => 
-      i.provider === 'payhero' && 
-      (i.paymentStatus === 'pending' || i.paymentStatus === 'pending_verification')
-    );
-
-    if (pendingItems.length > 0) {
-      // Fetch recent 100 payments once to cross-reference manual M-Pesa codes
-      let recentPhData = '';
-      try {
-        const allPhRes = await payHeroFetch('/payments?limit=100');
-        if (allPhRes.ok) {
-          recentPhData = JSON.stringify(await allPhRes.json()).toUpperCase();
-        }
-      } catch (e) {}
-
-      await Promise.all(pendingItems.slice(0, 10).map(async (item: any) => {
-        try {
-          if (!item.reference) return;
-          
-          let updatedToSuccessOrFailed = false;
-
-          // 1. Check STK Push status natively (via external reference)
-          const phRes = await payHeroFetch(`/payments?external_reference=${item.reference}`, { method: 'GET' });
-          if (phRes.ok) {
-            const phData = await phRes.json();
-            const resolved = resolvePayHeroStatus(phData);
-            if (resolved === 'success' || resolved === 'failed') {
-              item.paymentStatus = resolved;
-              await db.collection('transactions').doc(item.id).set({ status: resolved }, { merge: true });
-              updatedToSuccessOrFailed = true;
-            }
-          }
-
-          // 2. If STILL pending, check if the manual M-Pesa receipt code is in the recent raw PayHero transaction list!
-          if (!updatedToSuccessOrFailed && item.paymentStatus === 'pending_verification' && item.mpesaMessage) {
-             const code = item.mpesaMessage.trim().toUpperCase();
-             if (code.length >= 8 && recentPhData.includes(code)) {
-                item.paymentStatus = 'success';
-                await db.collection('transactions').doc(item.id).set({ status: 'success' }, { merge: true });
-             }
-          }
-        } catch (e) {
-          // Ignore sync errors to not break dashboard
-        }
-      }));
-    }
 
     return NextResponse.json({ items });
   } catch (error: any) {

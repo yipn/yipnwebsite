@@ -14,6 +14,7 @@ interface ShopOrder {
   paymentStatus: string;
   orderNumber?: string;
   mpesaMessage?: string;
+  mpesaReceiptNumber?: string;
   meta: {
     address?: string;
     items?: Array<{ name: string; qty: number; id: string }>;
@@ -41,20 +42,22 @@ export default function MerchandisePaymentsPage() {
   const filtered = items.filter(i => 
     i.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
     i.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    i.meta?.address?.toLowerCase().includes(searchTerm.toLowerCase())
+    i.meta?.address?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    i.mpesaReceiptNumber?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const exportCSV = () => {
-    const headers = ['Date', 'Customer', 'Email', 'Phone', 'Address', 'Items', 'Amount', 'Status'];
+    const headers = ['Date', 'Customer', 'Email', 'Phone', 'Address', 'Items', 'Amount', 'Status', 'M-Pesa Code'];
     const rows = filtered.map(i => [
       new Date(i.date).toLocaleDateString(),
       i.customerName,
       i.email || i.meta?.email || '',
       i.phone || i.meta?.phone || '',
       `"${i.meta?.address || ''}"`,
-      `"${i.meta?.items?.map(it => `${it.qty}x ${it.name}`).join('; ') || ''}"`,
+      i.meta?.items?.map(it => `${it.qty}x ${it.name}`).join('; ') || '',
       i.amount,
-      i.paymentStatus
+      i.paymentStatus,
+      i.mpesaReceiptNumber || ''
     ]);
 
     const csvContent = [headers, ...rows].map(e => e.join(',')).join('\n');
@@ -113,13 +116,14 @@ export default function MerchandisePaymentsPage() {
               <th>Delivery</th>
               <th>Amount</th>
               <th>Status</th>
+              <th>M-Pesa Code</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--admin-border)]">
             {loading ? (
-              <tr><td colSpan={6} className="px-6 py-12 text-center text-[var(--admin-muted)]"><Loader2 className="animate-spin mx-auto mb-2" /> Loading...</td></tr>
+              <tr><td colSpan={7} className="px-6 py-12 text-center text-[var(--admin-muted)]"><Loader2 className="animate-spin mx-auto mb-2" /> Loading...</td></tr>
             ) : filtered.length === 0 ? (
-              <tr><td colSpan={6} className="px-6 py-12 text-center text-[var(--admin-muted)]">No orders found.</td></tr>
+              <tr><td colSpan={7} className="px-6 py-12 text-center text-[var(--admin-muted)]">No orders found.</td></tr>
             ) : (
               filtered.map((item) => (
                 <tr key={item.id} className="hover:bg-[var(--admin-surface)]/50 transition-colors">
@@ -153,6 +157,15 @@ export default function MerchandisePaymentsPage() {
                     }`}>
                       {item.paymentStatus}
                     </span>
+                  </td>
+                  <td className="px-6 py-4">
+                    {item.mpesaReceiptNumber ? (
+                      <span className="text-xs font-mono font-bold text-green-700 bg-green-50 px-2 py-1 rounded border border-green-100">
+                        {item.mpesaReceiptNumber}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-[var(--admin-muted)] italic">N/A</span>
+                    )}
                   </td>
                 </tr>
               ))

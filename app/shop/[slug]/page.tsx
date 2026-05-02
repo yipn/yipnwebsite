@@ -12,6 +12,8 @@ import {
 import { collection, getDocs, query } from 'firebase/firestore';
 import { clientDb } from '@/lib/firebase/firestore';
 import { normalizeImageUrl } from '@/lib/media';
+import { Product, ProductVariant, CartItem } from '@/lib/shop';
+import CartDrawer from '@/components/CartDrawer';
 
 const PaymentProgress = ({ status }: { status: string }) => {
   const step = status.includes('Awaiting') ? 2 : status.includes('Initiating') ? 1 : status.includes('successful') ? 4 : 3;
@@ -32,37 +34,7 @@ const PaymentProgress = ({ status }: { status: string }) => {
 };
 
 // ─── Re-use types & helpers from shop/page ────────────────────────────────────
-interface ProductVariant {
-  id: string;
-  name: string;
-  type: 'color' | 'size' | 'text' | 'custom';
-  options: (string | { hex: string; name: string } | { hex: string; name: string; price: number } | { name: string; price: number })[];
-  priceModifier?: number;
-}
-
-type RawVariant = ProductVariant | { label?: string; values?: string[]; name?: string; options?: unknown[]; type?: string };
-
-interface Product {
-  id: string;
-  name: string;
-  description: string;
-  price: number;
-  category: string;
-  stock: number;
-  imageUrl?: string;
-  additionalUrls?: string[];
-  tags: string[];
-  isActive: boolean;
-  variants?: ProductVariant[];
-  featured?: boolean;
-}
-
-interface CartItem {
-  product: Product;
-  quantity: number;
-  selectedVariants?: { [key: string]: string };
-  totalPrice?: number;
-}
+// ─── Shared Types moved to lib/shop ───
 
 const toSlug = (name: string) =>
   name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -85,7 +57,7 @@ const inferVariantType = (name: string): ProductVariant['type'] => {
   return 'custom';
 };
 
-const normalizeVariants = (variants: RawVariant[] | undefined): ProductVariant[] => {
+const normalizeVariants = (variants: any[] | undefined): ProductVariant[] => {
   if (!Array.isArray(variants)) return [];
   return variants
     .map((variant, i) => {
@@ -181,201 +153,9 @@ const ALL_PRODUCTS: Product[] = [
 ];
 
 // ─── Cart Drawer (shared with shop page via localStorage) ─────────────────────
-const CartDrawer: React.FC<{
-  cart: CartItem[];
-  onClose: () => void;
-  onUpdateQty: (item: CartItem, qty: number) => void;
-  onRemove: (item: CartItem) => void;
-  onCheckout: () => void;
-}> = ({ cart, onClose, onUpdateQty, onRemove, onCheckout }) => {
-  const total = cart.reduce((s, i) => s + (i.totalPrice || i.product.price) * i.quantity, 0);
-  const count = cart.reduce((s, i) => s + i.quantity, 0);
+// ─── Shared CartDrawer moved to components/CartDrawer ───
 
-  return (
-    <>
-      <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40" onClick={onClose} />
-      <aside className="fixed top-0 right-0 h-full w-full max-w-md z-50 flex flex-col shadow-2xl" style={{ backgroundColor: '#fff' }}>
-        <div className="flex items-center justify-between px-6 py-5 border-b" style={{ borderColor: 'var(--color-pale, #E8DCC8)', background: 'linear-gradient(180deg, rgba(240,232,216,0.6) 0%, rgba(255,255,255,1) 100%)' }}>
-          <div>
-            <h2 className="text-xl font-bold" style={{ color: 'var(--color-dark, #66371B)', fontFamily: "'Cormorant Garamond', serif" }}>Your Cart</h2>
-            <p className="text-sm mt-0.5" style={{ color: 'var(--color-muted, #9B7A5C)' }}>{count} {count === 1 ? 'item' : 'items'}</p>
-          </div>
-          <button onClick={onClose} className="w-9 h-9 rounded-full flex items-center justify-center" style={{ backgroundColor: 'var(--color-light-cream, #F0E8D8)', color: 'var(--color-dark, #66371B)' }}>
-            <FaTimes size={14} />
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
-          {cart.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-48 text-center space-y-3">
-              <FaShoppingBag size={36} style={{ color: 'var(--color-pale, #E8DCC8)' }} />
-              <p className="text-base font-medium" style={{ color: 'var(--color-muted, #9B7A5C)' }}>Your Cart is empty</p>
-            </div>
-          ) : (
-            cart.map((item, idx) => (
-              <div key={idx} className="flex gap-4 py-4 border rounded-2xl px-3" style={{ borderColor: 'var(--color-pale, #E8DCC8)', backgroundColor: 'rgba(240,232,216,0.25)' }}>
-                <div className="rounded-xl overflow-hidden flex-shrink-0" style={{ width: 72, height: 72, backgroundColor: 'var(--color-light-cream, #F0E8D8)' }}>
-                  {item.product.imageUrl && <Image src={item.product.imageUrl} alt={item.product.name} width={72} height={72} className="w-full h-full object-cover" />}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <h4 className="text-sm font-semibold" style={{ color: 'var(--color-dark, #66371B)' }}>{item.product.name}</h4>
-                    <button onClick={() => onRemove(item)} className="opacity-40 hover:opacity-80">
-                      <FaTrash size={12} style={{ color: 'var(--color-dark, #66371B)' }} />
-                    </button>
-                  </div>
-                  {item.selectedVariants && Object.keys(item.selectedVariants).length > 0 && (
-                    <p className="text-xs mt-1" style={{ color: 'var(--color-muted, #9B7A5C)' }}>
-                      {Object.entries(item.selectedVariants).map(([k, v]) => `${k}: ${v}`).join(' · ')}
-                    </p>
-                  )}
-                  <div className="flex items-center justify-between mt-3">
-                    <div className="flex items-center gap-2 rounded-full px-1" style={{ backgroundColor: 'var(--color-light-cream, #F0E8D8)' }}>
-                      <button onClick={() => onUpdateQty(item, item.quantity - 1)} className="w-7 h-7 rounded-full flex items-center justify-center hover:opacity-70" style={{ color: 'var(--color-dark, #66371B)' }}><FaMinus size={10} /></button>
-                      <span className="text-sm font-semibold w-5 text-center" style={{ color: 'var(--color-dark, #66371B)' }}>{item.quantity}</span>
-                      <button onClick={() => onUpdateQty(item, item.quantity + 1)} className="w-7 h-7 rounded-full flex items-center justify-center hover:opacity-70" style={{ color: 'var(--color-dark, #66371B)' }}><FaPlus size={10} /></button>
-                    </div>
-                    <span className="text-sm font-bold" style={{ color: 'var(--color-tan, #8A6240)' }}>KSh {((item.totalPrice || item.product.price) * item.quantity).toLocaleString()}</span>
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-        {cart.length > 0 && (
-          <div className="px-6 py-5 border-t space-y-3" style={{ borderColor: 'var(--color-pale, #E8DCC8)', background: 'linear-gradient(180deg, rgba(247,241,225,0.8) 0%, rgba(240,232,216,1) 100%)' }}>
-            <div className="flex justify-between items-center">
-              <span className="font-semibold" style={{ color: 'var(--color-dark, #66371B)' }}>Subtotal</span>
-              <span className="text-xl font-bold" style={{ color: 'var(--color-tan, #8A6240)' }}>KSh {total.toLocaleString()}</span>
-            </div>
-            <button onClick={onCheckout}
-              className="w-full py-4 rounded-2xl text-base font-semibold transition-all hover:opacity-90"
-              style={{ background: 'linear-gradient(135deg, var(--color-dark, #66371B) 0%, var(--color-tan, #8A6240) 100%)', color: '#fff', boxShadow: '0 10px 24px rgba(102,55,27,0.24)' }}>
-              Checkout · KSh {total.toLocaleString()}
-            </button>
-            <button onClick={onClose} className="w-full py-2.5 text-sm font-medium opacity-60 hover:opacity-100 transition-opacity" style={{ color: 'var(--color-muted, #9B7A5C)' }}>
-              Continue Shopping
-            </button>
-          </div>
-        )}
-      </aside>
-    </>
-  );
-};
-
-const BuyNowDrawer: React.FC<{
-  open: boolean;
-  product: Product;
-  quantity: number;
-  selectedVariants: { [key: string]: string };
-  checkoutInfo: { name: string; email: string; phone: string; address: string };
-  setCheckoutInfo: React.Dispatch<React.SetStateAction<{ name: string; email: string; phone: string; address: string }>>;
-  isProcessing: boolean;
-  paymentStatusMsg: string;
-  checkoutStep: 'init' | 'confirming';
-  mpesaMessage: string;
-  setMpesaMessage: (msg: string) => void;
-  onClose: () => void;
-  onPay: () => void;
-  onConfirm: () => void;
-}> = ({ open, product, quantity, selectedVariants, checkoutInfo, setCheckoutInfo, isProcessing, paymentStatusMsg, checkoutStep, mpesaMessage, setMpesaMessage, onClose, onPay, onConfirm }) => {
-  if (!open) return null;
-  const total = product.price * quantity;
-  return (
-    <>
-      <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40" onClick={onClose} />
-      <aside className="fixed top-0 right-0 h-full w-full max-w-md z-50 flex flex-col shadow-2xl" style={{ backgroundColor: '#fff' }}>
-        <div className="flex items-center justify-between px-6 py-5 border-b" style={{ borderColor: 'var(--color-pale, #E8DCC8)' }}>
-          <div>
-            <h2 className="text-xl font-bold" style={{ color: 'var(--color-dark, #66371B)', fontFamily: "'Cormorant Garamond', serif" }}>Buy Now</h2>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--color-muted, #9B7A5C)' }}>Secure M-Pesa payment</p>
-          </div>
-          <button onClick={onClose} className="w-9 h-9 rounded-full flex items-center justify-center" style={{ backgroundColor: 'var(--color-light-cream, #F0E8D8)', color: 'var(--color-dark, #66371B)' }}>
-            <FaTimes size={14} />
-          </button>
-        </div>
-        <div className="px-6 pt-4">
-          <div className="rounded-full h-2 overflow-hidden" style={{ backgroundColor: 'var(--color-pale, #E8DCC8)' }}>
-            <div className="h-full" style={{ width: '100%', background: 'linear-gradient(90deg, var(--color-tan, #8A6240), var(--color-dark, #66371B))' }} />
-          </div>
-        </div>
-        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
-          {checkoutStep === 'init' ? (
-            <>
-              {isProcessing && <PaymentProgress status={paymentStatusMsg} />}
-              <div className="rounded-2xl p-4 border" style={{ borderColor: 'var(--color-pale, #E8DCC8)', background: 'linear-gradient(180deg, rgba(240,232,216,0.8) 0%, rgba(247,241,225,1) 100%)' }}>
-                <p className="font-semibold" style={{ color: 'var(--color-dark, #66371B)' }}>{product.name}</p>
-                <p className="text-sm mt-1" style={{ color: 'var(--color-muted, #9B7A5C)' }}>Qty: {quantity}</p>
-                {Object.keys(selectedVariants).length > 0 ? (
-                  <p className="text-xs mt-1" style={{ color: 'var(--color-muted, #9B7A5C)' }}>
-                    {Object.entries(selectedVariants).map(([k, v]) => `${k}: ${v}`).join(' · ')}
-                  </p>
-                ) : null}
-                <p className="text-lg font-bold mt-2" style={{ color: 'var(--color-tan, #8A6240)' }}>KSh {total.toLocaleString()}</p>
-              </div>
-              <div>
-                <label className="text-xs font-bold uppercase tracking-wider mb-1 block" style={{ color: 'var(--color-muted, #9B7A5C)' }}>Full Name</label>
-                <input type="text" className="w-full px-4 py-2.5 rounded-xl border outline-none" style={{ borderColor: 'var(--color-pale, #E8DCC8)', backgroundColor: 'var(--color-light-cream, #F0E8D8)' }} value={checkoutInfo.name} onChange={e => setCheckoutInfo(c => ({ ...c, name: e.target.value }))} />
-              </div>
-              <div>
-                <label className="text-xs font-bold uppercase tracking-wider mb-1 block" style={{ color: 'var(--color-muted, #9B7A5C)' }}>Email</label>
-                <input type="email" className="w-full px-4 py-2.5 rounded-xl border outline-none" style={{ borderColor: 'var(--color-pale, #E8DCC8)', backgroundColor: 'var(--color-light-cream, #F0E8D8)' }} value={checkoutInfo.email} onChange={e => setCheckoutInfo(c => ({ ...c, email: e.target.value }))} />
-              </div>
-              <div>
-                <label className="text-xs font-bold uppercase tracking-wider mb-1 block" style={{ color: 'var(--color-muted, #9B7A5C)' }}>Phone (M-Pesa)</label>
-                <input type="tel" placeholder="07XX XXX XXX" className="w-full px-4 py-2.5 rounded-xl border outline-none" style={{ borderColor: 'var(--color-pale, #E8DCC8)', backgroundColor: 'var(--color-light-cream, #F0E8D8)' }} value={checkoutInfo.phone} onChange={e => setCheckoutInfo(c => ({ ...c, phone: e.target.value }))} />
-              </div>
-              <div>
-                <label className="text-xs font-bold uppercase tracking-wider mb-1 block" style={{ color: 'var(--color-muted, #9B7A5C)' }}>Address (optional)</label>
-                <input type="text" className="w-full px-4 py-2.5 rounded-xl border outline-none" style={{ borderColor: 'var(--color-pale, #E8DCC8)', backgroundColor: 'var(--color-light-cream, #F0E8D8)' }} value={checkoutInfo.address} onChange={e => setCheckoutInfo(c => ({ ...c, address: e.target.value }))} />
-              </div>
-            </>
-          ) : (
-            <div className="space-y-4">
-              <div className="rounded-2xl p-5 border" style={{ borderColor: 'var(--color-pale, #E8DCC8)', backgroundColor: 'var(--color-light-cream, #F0E8D8)' }}>
-                <h3 className="font-bold mb-2" style={{ color: 'var(--color-dark, #66371B)' }}>Confirm your Payment</h3>
-                <p className="text-sm leading-relaxed" style={{ color: 'var(--color-muted, #9B7A5C)' }}>
-                  A payment prompt has been sent to your phone. Please enter your PIN. Once complete, copy the M-Pesa confirmation message and paste it below.
-                </p>
-              </div>
-              <div>
-                <label className="text-xs font-bold uppercase tracking-wider mb-1 block" style={{ color: 'var(--color-muted, #9B7A5C)' }}>M-Pesa Message</label>
-                <textarea 
-                  rows={4}
-                  placeholder="e.g. QEF... Confirmed. Ksh. 1,500 sent to..." 
-                  className="w-full px-4 py-2.5 rounded-xl border outline-none resize-none" 
-                  style={{ borderColor: 'var(--color-pale, #E8DCC8)', backgroundColor: '#fff', color: 'var(--color-dark, #66371B)' }} 
-                  value={mpesaMessage} 
-                  onChange={e => setMpesaMessage(e.target.value)} 
-                />
-              </div>
-            </div>
-          )}
-        </div>
-        <div className="px-6 py-5 border-t" style={{ borderColor: 'var(--color-pale, #E8DCC8)' }}>
-          {checkoutStep === 'init' ? (
-            <button
-              onClick={onPay}
-              disabled={!checkoutInfo.name || !checkoutInfo.email || !checkoutInfo.phone || isProcessing}
-              className="w-full py-4 rounded-2xl text-base font-semibold transition-all"
-              style={{ background: 'linear-gradient(135deg, var(--color-dark, #66371B) 0%, var(--color-tan, #8A6240) 100%)', color: '#fff', opacity: (!checkoutInfo.name || !checkoutInfo.email || !checkoutInfo.phone || isProcessing) ? 0.6 : 1, boxShadow: '0 10px 24px rgba(102,55,27,0.24)' }}
-            >
-              {isProcessing ? (paymentStatusMsg || 'Processing...') : `Pay KSh ${total.toLocaleString()} via M-Pesa`}
-            </button>
-          ) : (
-            <button
-              onClick={onConfirm}
-              disabled={!mpesaMessage.trim() || isProcessing}
-              className="w-full py-4 rounded-2xl text-base font-semibold transition-all"
-              style={{ background: 'var(--color-dark, #66371B)', color: '#fff', opacity: (!mpesaMessage.trim() || isProcessing) ? 0.6 : 1, boxShadow: '0 10px 24px rgba(102,55,27,0.24)' }}
-            >
-              {isProcessing ? 'Confirming...' : 'Confirm Order'}
-            </button>
-          )}
-        </div>
-      </aside>
-    </>
-  );
-};
+// ─── BuyNowDrawer removed as we redirect to checkout page ───
 
 // ─── Related Product Card (compact) ──────────────────────────────────────────
 const RelatedCard: React.FC<{ product: Product }> = ({ product }) => {
@@ -466,7 +246,7 @@ export default function ProductPage() {
           return;
         }
         const live: Product[] = snap.docs.map(doc => {
-          const d = doc.data() as { name?: string; description?: string; price?: number; images?: string[]; imageUrl?: string; variants?: RawVariant[]; category?: string; stock?: number; tags?: string[] };
+          const d = doc.data() as { name?: string; description?: string; price?: number; images?: string[]; imageUrl?: string; variants?: any[]; category?: string; stock?: number; tags?: string[] };
           return {
             id: doc.id, name: d.name ?? 'Product', description: d.description ?? '',
             price: d.price ?? 0, category: d.category ?? 'Shop', stock: d.stock ?? 999,
@@ -557,9 +337,21 @@ export default function ProductPage() {
       return;
     }
     setVariantError(null);
-    setCheckoutStep('init');
-    setMpesaMessage('');
-    setShowBuyNow(true);
+    
+    // Add to cart and redirect
+    const newCart = [...cart];
+    const existIdx = newCart.findIndex(i =>
+      i.product.id === product.id &&
+      JSON.stringify(i.selectedVariants) === JSON.stringify(selectedVariants)
+    );
+    if (existIdx >= 0) {
+      newCart[existIdx] = { ...newCart[existIdx], quantity: newCart[existIdx].quantity + quantity };
+    } else {
+      newCart.push({ product, quantity, selectedVariants, totalPrice: product.price });
+    }
+    setCart(newCart);
+    saveCartToStorage(newCart);
+    router.push('/checkout/products');
   };
 
   const handlePayNow = async () => {
@@ -573,7 +365,7 @@ export default function ProductPage() {
     setIsProcessing(true);
     setPaymentStatusMsg('Initiating M-Pesa...');
     try {
-      const pushRes = await fetch('/api/payhero/stk-push', {
+      const pushRes = await fetch('/api/payments/stk', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -585,6 +377,7 @@ export default function ProductPage() {
             productId: product.id,
             productName: product.name,
             quantity,
+            price: product.price,
             variants: selectedVariants,
           },
         }),
@@ -960,27 +753,10 @@ export default function ProductPage() {
           onClose={() => setShowCart(false)} 
           onUpdateQty={updateCartQty} 
           onRemove={removeFromCart} 
-          onCheckout={() => router.push('/shop')}
+          onCheckout={() => router.push('/checkout/products')}
         />
       )}
-      {showBuyNow && product && (
-        <BuyNowDrawer
-          open={showBuyNow}
-          product={product}
-          quantity={quantity}
-          selectedVariants={selectedVariants}
-          checkoutInfo={checkoutInfo}
-          setCheckoutInfo={setCheckoutInfo}
-          isProcessing={isProcessing}
-          paymentStatusMsg={paymentStatusMsg}
-          checkoutStep={checkoutStep}
-          mpesaMessage={mpesaMessage}
-          setMpesaMessage={setMpesaMessage}
-          onClose={() => setShowBuyNow(false)}
-          onPay={handlePayNow}
-          onConfirm={handleConfirmPayment}
-        />
-      )}
+      {/* BuyNowDrawer removed */}
       {lastOrderRef ? (
         <div className="fixed bottom-5 right-5 z-50 rounded-2xl px-4 py-3 text-sm shadow-xl" style={{ backgroundColor: '#fff', border: '1px solid var(--color-pale, #E8DCC8)', color: 'var(--color-dark, #66371B)' }}>
           Payment successful. Ref: {lastOrderRef}

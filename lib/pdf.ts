@@ -22,46 +22,19 @@ const C = {
   cream:   [247, 241, 225] as [number, number, number], // #F7F1E1
   white:   [255, 255, 255] as [number, number, number],
   black:   [  0,   0,   0] as [number, number, number],
-  headerBg:[102,  55,  27] as [number, number, number], // #66371B (Exact theme dark)
-  accent:  [122, 204, 122] as [number, number, number], // #7ACC7A (Exact theme accent)
-  divider: [232, 220, 200] as [number, number, number], // #E8DCC8 (Exact theme pale)
+  divider: [232, 220, 200] as [number, number, number], // #E8DCC8
 };
 
 // ─── Layout Constants ─────────────────────────────────────────────────────────
-const W = 500;     // page width  (pt)
-const H = 780;     // page height (pt)
-
-const HEADER_H   = 215;  // dark hero band
-const DETAILS_H  = 195;  // cream info section
-const PERF_Y     = HEADER_H + DETAILS_H;  // 410 – perforation line
-const QR_SECTION_Y = PERF_Y;
-const QR_SECTION_H = H - PERF_Y;          // ~370 pt
+const PAGE_W = 595.28; // A4 Width in pt
+const PAGE_H = 841.89; // A4 Height in pt
+const STRIP_W = 380;   // The "receipt strip" width
+const STRIP_X = (PAGE_W - STRIP_W) / 2;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-/** Draw a rounded rectangle (fill + optional stroke). */
-function roundedRect(
-  doc: jsPDF,
-  x: number, y: number, w: number, h: number,
-  r: number,
-  fillColor?: [number, number, number],
-  strokeColor?: [number, number, number],
-  lineWidth = 1,
-) {
-  if (fillColor) {
-    doc.setFillColor(...fillColor);
-  }
-  if (strokeColor) {
-    doc.setDrawColor(...strokeColor);
-    doc.setLineWidth(lineWidth);
-    doc.roundedRect(x, y, w, h, r, r, fillColor && strokeColor ? 'FD' : strokeColor ? 'D' : 'F');
-  } else if (fillColor) {
-    doc.roundedRect(x, y, w, h, r, r, 'F');
-  }
-}
-
-/** Center text horizontally within the page (or within a given width offset). */
-function centeredText(doc: jsPDF, text: string, y: number, offsetX = 0, maxW = W) {
+/** Center text horizontally within the strip. */
+function centeredText(doc: jsPDF, text: string, y: number, offsetX = STRIP_X, maxW = STRIP_W) {
   const tw = doc.getTextWidth(text);
   doc.text(text, offsetX + (maxW - tw) / 2, y);
 }
@@ -70,7 +43,7 @@ function centeredText(doc: jsPDF, text: string, y: number, offsetX = 0, maxW = W
 function dashedLine(
   doc: jsPDF,
   x1: number, y: number, x2: number,
-  dashLen = 6, gapLen = 5,
+  dashLen = 5, gapLen = 4,
   color: [number, number, number] = C.divider,
   lw = 1,
 ) {
@@ -83,199 +56,255 @@ function dashedLine(
   }
 }
 
-/** Draw a label + value pair (left-aligned within a column). */
-function labelValue(
-  doc: jsPDF,
-  label: string, value: string,
-  x: number, y: number,
-  valueSize = 13,
-) {
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(...C.muted);
-  doc.text(label.toUpperCase(), x, y);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(valueSize);
-  doc.setTextColor(...C.dark);
-  doc.text(value, x, y + 15);
-}
-
-// ─── Main Generator ───────────────────────────────────────────────────────────
-
+// ─── Main Generator (Tickets) ────────────────────────────────────────────────
 export async function generateTicketPDFBuffer(ticket: TicketData): Promise<Buffer> {
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'pt',
-    format: [W, H],
+    format: 'a4',
   });
 
-  // ── 1. Background ────────────────────────────────────────────────────────────
+  // Background (Cream for the page)
   doc.setFillColor(...C.cream);
-  doc.rect(0, 0, W, H, 'F');
+  doc.rect(0, 0, PAGE_W, PAGE_H, 'F');
 
-  // ── 2. Header Band (deep espresso) ───────────────────────────────────────────
-  doc.setFillColor(...C.headerBg);
-  doc.rect(0, 0, W, HEADER_H, 'F');
+  // The Receipt Strip
+  doc.setFillColor(...C.white);
+  doc.rect(STRIP_X, 40, STRIP_W, PAGE_H - 80, 'F');
+  
+  // Subtle border
+  doc.setDrawColor(...C.divider);
+  doc.setLineWidth(0.5);
+  doc.rect(STRIP_X, 40, STRIP_W, PAGE_H - 80, 'D');
 
-  // Gold accent stripe across the very top
-  doc.setFillColor(...C.accent);
-  doc.rect(0, 0, W, 5, 'F');
+  const margin = 40;
+  let currY = 80;
 
-  // Logo — centered, with graceful fallback
-  const LOGO_SIZE = 54;
-  const logoX = (W - LOGO_SIZE) / 2;
+  // Logo
+  const LOGO_SIZE = 55;
+  const logoX = STRIP_X + (STRIP_W - LOGO_SIZE) / 2;
   try {
     const logoPath = path.join(process.cwd(), 'public/images/logos/logo-black.png');
     const logoBase64 = fs.readFileSync(logoPath, 'base64');
-    doc.addImage(logoBase64, 'PNG', logoX, 22, LOGO_SIZE, LOGO_SIZE);
-  } catch {
-    // Placeholder ring if logo missing
-    doc.setDrawColor(...C.accent);
-    doc.setLineWidth(2);
-    doc.circle(W / 2, 22 + LOGO_SIZE / 2, LOGO_SIZE / 2, 'D');
-  }
+    doc.addImage(logoBase64, 'PNG', logoX, currY, LOGO_SIZE, LOGO_SIZE);
+    currY += LOGO_SIZE + 20;
+  } catch { currY += 20; }
 
-  // Gold pill badge: "OFFICIAL TICKET"
-  const BADGE_W = 120, BADGE_H = 20;
-  roundedRect(doc, (W - BADGE_W) / 2, 88, BADGE_W, BADGE_H, 10, C.accent);
+  // Branding
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
-  doc.setTextColor(...C.headerBg);
-  centeredText(doc, 'OFFICIAL TICKET', 102);
-
-  // Event title — large, white, bold
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(26);
-  doc.setTextColor(...C.white);
-
-  // Wrap long titles across up to 2 lines
-  const titleLines = doc.splitTextToSize(ticket.eventTitle.toUpperCase(), W - 80) as string[];
-  const lineH = 32;
-  const titleBlockH = titleLines.length * lineH;
-  let titleY = 130 + (60 - titleBlockH) / 2;
-  for (const line of titleLines) {
-    centeredText(doc, line, titleY);
-    titleY += lineH;
-  }
-
-  // Thin gold rule below title
-  doc.setDrawColor(...C.accent);
-  doc.setLineWidth(0.75);
-  doc.line(60, HEADER_H - 12, W - 60, HEADER_H - 12);
-
-  // ── 3. Details Section (cream) ───────────────────────────────────────────────
-  const DY = HEADER_H;  // start of details section
-
-  // Two-column info: Date|Time on left, Location on right
-  const COL_L = 55, COL_R = 270;
-  labelValue(doc, 'Date', ticket.eventDate,      COL_L, DY + 38);
-  labelValue(doc, 'Time', ticket.eventTime,      COL_L, DY + 85);
-  labelValue(doc, 'Venue', ticket.eventLocation, COL_R, DY + 38, 11);
-
-  // Vertical separator between columns
-  doc.setDrawColor(...C.divider);
-  doc.setLineWidth(1);
-  doc.line(248, DY + 28, 248, DY + 110);
-
-  // Full-width attendee card
-  const CARD_Y = DY + 122;
-  roundedRect(doc, 45, CARD_Y, W - 90, 58, 8, C.white);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(...C.muted);
-  doc.text('ADMIT ONE  ·  ATTENDEE', 65, CARD_Y + 18);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(17);
+  doc.setFontSize(13);
   doc.setTextColor(...C.dark);
-  doc.text(ticket.attendeeName, 65, CARD_Y + 38);
-
-  // Ticket ID — right-aligned inside card
-  const idStr = `#${ticket.ticketId}`;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(...C.tan);
-  doc.text(idStr, W - 65 - doc.getTextWidth(idStr), CARD_Y + 38);
-
-  // ── 4. Perforation Divider ────────────────────────────────────────────────────
-  // Notched semicircles on each edge
-  const NOTCH_R = 14;
-  doc.setFillColor(...C.cream);
-  doc.circle(-1, PERF_Y, NOTCH_R, 'F');          // left notch (clip into margin)
-  doc.circle(W + 1, PERF_Y, NOTCH_R, 'F');       // right notch
-
-  dashedLine(doc, NOTCH_R + 8, PERF_Y, W - NOTCH_R - 8, 7, 5, C.divider, 1.2);
+  centeredText(doc, 'YOGA IN THE PARK NAIROBI', currY);
+  currY += 18;
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(...C.muted);
-  centeredText(doc, '✂  TEAR HERE', PERF_Y - 5);
+  centeredText(doc, 'OFFICIAL EVENT TICKET', currY);
+  currY += 45;
 
-  // ── 5. QR Section (white card) ───────────────────────────────────────────────
-  const QR_CARD_MARGIN = 38;
-  roundedRect(
-    doc,
-    QR_CARD_MARGIN,
-    PERF_Y + 18,
-    W - QR_CARD_MARGIN * 2,
-    QR_SECTION_H - 36,
-    14,
-    C.white,
-  );
-
-  // "SCAN TO ENTER" label
+  // Event Details
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(...C.tan);
-  centeredText(doc, 'SCAN TO ENTER', PERF_Y + 50);
+  doc.setFontSize(18);
+  doc.setTextColor(...C.dark);
+  const titleLines = doc.splitTextToSize(ticket.eventTitle.toUpperCase(), STRIP_W - margin * 2) as string[];
+  for (const line of titleLines) {
+    centeredText(doc, line, currY);
+    currY += 22;
+  }
+  currY += 25;
 
-  // Gold underline accent below label
-  const labelW = doc.getTextWidth('SCAN TO ENTER');
-  const labelX = (W - labelW) / 2;
-  doc.setDrawColor(...C.accent);
-  doc.setLineWidth(1.5);
-  doc.line(labelX, PERF_Y + 55, labelX + labelW, PERF_Y + 55);
+  // Perforation
+  dashedLine(doc, STRIP_X + 20, currY, STRIP_X + STRIP_W - 20, 5, 4, C.divider, 1);
+  currY += 40;
 
-  // QR Code — black on white for maximum scanner contrast
-  const QR_SIZE = 210;
-  const QR_X = (W - QR_SIZE) / 2;
-  const QR_Y = PERF_Y + 70;
+  // Info Table
+  const labelX = STRIP_X + margin;
+  const valueX = STRIP_X + STRIP_W - margin;
 
+  function receiptRow(label: string, value: string, y: number, isBold = false) {
+    doc.setFont('helvetica', isBold ? 'bold' : 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(...C.muted);
+    doc.text(label.toUpperCase(), labelX, y);
+    
+    doc.setTextColor(...C.dark);
+    const valW = doc.getTextWidth(value);
+    doc.text(value, valueX - valW, y);
+  }
+
+  receiptRow('Attendee', ticket.attendeeName, currY, true);
+  currY += 25;
+  receiptRow('Date', ticket.eventDate, currY);
+  currY += 20;
+  receiptRow('Time', ticket.eventTime, currY);
+  currY += 20;
+  receiptRow('Venue', ticket.eventLocation, currY);
+  currY += 45;
+
+  // QR Code
+  const QR_SIZE = 140;
+  const QR_X = STRIP_X + (STRIP_W - QR_SIZE) / 2;
   const qrDataUri = await QRCode.toDataURL(
     JSON.stringify({ ticketId: ticket.ticketId, eventId: ticket.eventId }),
     {
       margin: 1,
-      width: QR_SIZE * 3,   // high-res source
-      color: { dark: '#000000', light: '#FFFFFF' },
+      width: QR_SIZE * 3,
+      color: { dark: '#66371B', light: '#FFFFFF' },
       errorCorrectionLevel: 'H',
     },
   );
-  doc.addImage(qrDataUri, 'PNG', QR_X, QR_Y, QR_SIZE, QR_SIZE);
-
-  // Thin border around QR for visual framing
-  doc.setDrawColor(...C.divider);
-  doc.setLineWidth(1);
-  doc.roundedRect(QR_X - 4, QR_Y - 4, QR_SIZE + 8, QR_SIZE + 8, 6, 6, 'D');
-
-  // Footer inside QR card
-  const FOOTER_Y = QR_Y + QR_SIZE + 22;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(...C.muted);
-  centeredText(doc, 'Present this QR code at the entrance for admission.', FOOTER_Y);
+  doc.addImage(qrDataUri, 'PNG', QR_X, currY, QR_SIZE, QR_SIZE);
+  currY += QR_SIZE + 25;
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
+  doc.setFontSize(9);
   doc.setTextColor(...C.tan);
-  centeredText(doc, `TICKET ID: ${ticket.ticketId}`, FOOTER_Y + 16);
+  centeredText(doc, 'SCAN AT ENTRANCE', currY);
+  currY += 15;
 
-  // ── 6. Outer page border (polished finish) ────────────────────────────────────
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(...C.muted);
+  centeredText(doc, `#${ticket.ticketId}`, currY);
+
+  // Footer
+  doc.setFontSize(7);
+  doc.setTextColor(...C.muted);
+  centeredText(doc, 'yogaintheparknairobi.com', PAGE_H - 100);
+
+  return Buffer.from(doc.output('arraybuffer'));
+}
+
+// ─── Merchandise Receipt Generator ───────────────────────────────────────────
+interface ReceiptData {
+  orderId: string;
+  customerName: string;
+  email: string;
+  date: string;
+  time: string;
+  items: Array<{ name: string; quantity: number; price: number }>;
+  subtotal: number;
+  total: number;
+}
+
+export async function generateMerchandiseReceiptPDFBuffer(data: ReceiptData): Promise<Buffer> {
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'pt',
+    format: 'a4',
+  });
+
+  // Background
+  doc.setFillColor(...C.cream);
+  doc.rect(0, 0, PAGE_W, PAGE_H, 'F');
+
+  // Strip
+  doc.setFillColor(...C.white);
+  doc.rect(STRIP_X, 40, STRIP_W, PAGE_H - 80, 'F');
   doc.setDrawColor(...C.divider);
-  doc.setLineWidth(1.5);
-  doc.roundedRect(3, 3, W - 6, H - 6, 4, 4, 'D');
+  doc.rect(STRIP_X, 40, STRIP_W, PAGE_H - 80, 'D');
 
-  // Done — return as Buffer
+  let currY = 80;
+  const margin = 40;
+
+  // Logo
+  const LOGO_SIZE = 55;
+  const logoX = STRIP_X + (STRIP_W - LOGO_SIZE) / 2;
+  try {
+    const logoPath = path.join(process.cwd(), 'public/images/logos/logo-black.png');
+    const logoBase64 = fs.readFileSync(logoPath, 'base64');
+    doc.addImage(logoBase64, 'PNG', logoX, currY, LOGO_SIZE, LOGO_SIZE);
+    currY += LOGO_SIZE + 20;
+  } catch { currY += 20; }
+
+  // Header
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.setTextColor(...C.dark);
+  centeredText(doc, 'YOGA IN THE PARK NAIROBI', currY);
+  currY += 18;
+
+  doc.setFontSize(8);
+  doc.setTextColor(...C.muted);
+  centeredText(doc, 'MERCHANDISE RECEIPT', currY);
+  currY += 40;
+
+  // Order Details
+  const labelX = STRIP_X + margin;
+  const valueX = STRIP_X + STRIP_W - margin;
+
+  doc.setFontSize(8);
+  doc.setTextColor(...C.muted);
+  doc.text('ORDER ID:', labelX, currY);
+  doc.setTextColor(...C.dark);
+  doc.text(data.orderId, labelX + 60, currY);
+  
+  const dateTimeStr = `${data.date}  |  ${data.time}`;
+  const dtW = doc.getTextWidth(dateTimeStr);
+  doc.text(dateTimeStr, valueX - dtW, currY);
+  currY += 25;
+
+  doc.setTextColor(...C.muted);
+  doc.text('CUSTOMER:', labelX, currY);
+  doc.setTextColor(...C.dark);
+  doc.text(data.customerName, labelX + 60, currY);
+  currY += 30;
+
+  // Items Table
+  doc.setDrawColor(...C.divider);
+  doc.line(labelX, currY, valueX, currY);
+  currY += 15;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(...C.muted);
+  doc.text('ITEM', labelX, currY);
+  const qtyX = labelX + 180;
+  doc.text('QTY', qtyX, currY);
+  const priceX = valueX - 60;
+  doc.text('PRICE', priceX, currY);
+  currY += 15;
+
+  doc.line(labelX, currY, valueX, currY);
+  currY += 20;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(...C.dark);
+  data.items.forEach(item => {
+    doc.text(item.name, labelX, currY, { maxWidth: 170 });
+    doc.text(String(item.quantity), qtyX + 5, currY);
+    const p = `KSh ${item.price.toLocaleString()}`;
+    doc.text(p, valueX - doc.getTextWidth(p), currY);
+    currY += 20;
+  });
+
+  currY += 10;
+  doc.line(labelX, currY, valueX, currY);
+  currY += 30;
+
+  // Totals
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.text('Subtotal', qtyX, currY);
+  const sub = `KSh ${data.subtotal.toLocaleString()}`;
+  doc.text(sub, valueX - doc.getTextWidth(sub), currY);
+  currY += 20;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.text('TOTAL', qtyX, currY);
+  const tot = `KSh ${data.total.toLocaleString()}`;
+  doc.text(tot, valueX - doc.getTextWidth(tot), currY);
+  currY += 50;
+
+  // Footer Message
+  doc.setFont('helvetica', 'italic');
+  doc.setFontSize(8);
+  doc.setTextColor(...C.muted);
+  centeredText(doc, 'Thank you for supporting mindful gear.', currY);
+  currY += 15;
+  centeredText(doc, 'Visit us again soon.', currY);
+
   return Buffer.from(doc.output('arraybuffer'));
 }

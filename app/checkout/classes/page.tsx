@@ -3,7 +3,7 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Check, Loader2, ShieldCheck, MapPin, User, Mail, Phone, CreditCard } from 'lucide-react';
+import { ArrowLeft, Check, Loader2, ShieldCheck, MapPin, User, Mail, Phone, CreditCard, Download } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { clientDb } from '@/lib/firebase/firestore';
 
@@ -26,6 +26,7 @@ function ClassesCheckoutContent() {
   const [checkoutStep, setCheckoutStep] = useState<'init' | 'waiting' | 'success'>('init');
   const [isProcessing, setIsProcessing] = useState(false);
   const [lastOrderId, setLastOrderId] = useState('');
+  const [showVerifyBtn, setShowVerifyBtn] = useState(false);
 
   useEffect(() => {
     async function fetchPlan() {
@@ -60,7 +61,7 @@ function ClassesCheckoutContent() {
     setIsProcessing(true);
     try {
       const formattedPhone = formatPhone(checkoutInfo.phone);
-      const res = await fetch('/api/payhero/stk-push', {
+      const res = await fetch('/api/payments/stk', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -81,6 +82,9 @@ function ClassesCheckoutContent() {
       setLastOrderId(data.reference);
       setCheckoutStep('waiting');
       setIsProcessing(false);
+      
+      // Show verify button after 15 seconds if still waiting
+      setTimeout(() => setShowVerifyBtn(true), 15000);
 
       // Real-time listener for payment success
       const unsub = onSnapshot(doc(clientDb, 'transactions', data.reference), (docSnap) => {
@@ -99,6 +103,27 @@ function ClassesCheckoutContent() {
 
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Payment error');
+      setIsProcessing(false);
+    }
+  };
+
+  const handleVerifyPayment = async () => {
+    if (!lastOrderId) return;
+    setIsProcessing(true);
+    try {
+      const res = await fetch(`/api/payments/status?reference=${lastOrderId}`);
+      const data = await res.json();
+      if (data.success && data.status === 'success') {
+        setCheckoutStep('success');
+      } else if (data.status === 'failed') {
+        alert('Payment failed. Please try again.');
+        setCheckoutStep('init');
+      } else {
+        alert('Payment still pending. If you have entered your PIN, please wait a few more seconds.');
+      }
+    } catch (err) {
+      console.error('Verify error:', err);
+    } finally {
       setIsProcessing(false);
     }
   };
@@ -122,20 +147,68 @@ function ClassesCheckoutContent() {
 
   if (checkoutStep === 'success') {
     return (
-      <div className="min-h-screen py-24 px-6 flex flex-col items-center justify-center text-center bg-[#F7F1E1]">
-        <div className="w-24 h-24 rounded-full bg-[#7ACC7A]/20 text-[#66371B] flex items-center justify-center mb-8 animate-bounce">
-          <Check size={48} />
+      <div className="min-h-screen py-16 px-6 flex flex-col items-center justify-center bg-[#F7F1E1]">
+        <div className="w-full max-w-lg bg-white rounded-[2.5rem] p-10 md:p-14 shadow-2xl border border-[#E8DCC8] relative overflow-hidden">
+          {/* Top accent */}
+          <div className="absolute top-0 left-0 w-full h-2 bg-[#7ACC7A]" />
+          
+          <div className="text-center mb-10">
+            <div className="w-20 h-20 bg-[#7ACC7A]/10 text-[#66371B] rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
+              <Check size={36} />
+            </div>
+            <h1 className="text-3xl font-bold text-[#66371B] mb-2">Subscription Active!</h1>
+            <p className="text-[#9B7A5C] text-sm leading-relaxed">
+              Welcome to the family! Your plan is now active. We've sent a confirmation to <span className="font-bold">{checkoutInfo.email}</span>.
+            </p>
+          </div>
+
+          <div className="space-y-6 border-y border-[#F0E8D8] py-8 mb-8">
+            <div className="flex justify-between items-center text-xs font-bold uppercase tracking-widest text-[#9B7A5C]">
+              <span>Plan Details</span>
+              <span className="text-[#66371B]">{plan.period}</span>
+            </div>
+            
+            <div className="flex justify-between items-start">
+              <div>
+                <h4 className="font-bold text-[#66371B] text-lg">{plan.label}</h4>
+                <p className="text-xs text-[#9B7A5C] mt-1 italic">Full access to our studio sessions</p>
+              </div>
+              <span className="font-bold text-[#66371B] text-lg">KSh {plan.price.toLocaleString()}</span>
+            </div>
+
+            <div className="pt-4 border-t border-[#F0E8D8] flex justify-between items-end">
+              <div className="text-[10px] font-bold text-[#9B7A5C] uppercase tracking-widest">
+                Order Reference
+                <p className="font-mono text-[11px] text-[#8A6240] mt-1 normal-case tracking-normal">{lastOrderId}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] font-bold text-[#9B7A5C] uppercase tracking-widest mb-1">Total Paid</p>
+                <p className="text-2xl font-black text-[#66371B]">KSh {plan.price.toLocaleString()}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3">
+             <a 
+               href={`/api/receipts/${lastOrderId}/pdf`} 
+               download
+               className="w-full py-4 bg-[#8A6240] text-white rounded-2xl font-bold text-sm shadow-xl shadow-[#8A6240]/10 hover:brightness-110 transition-all flex items-center justify-center gap-2"
+             >
+               <Download size={18} />
+               Download Receipt (PDF)
+             </a>
+             <Link 
+               href="/classes" 
+               className="w-full py-4 bg-[#66371B] text-[#F7F1E1] rounded-2xl font-bold text-sm text-center shadow-xl shadow-[#66371B]/25 hover:bg-[#8A6240] transition-all"
+             >
+               View Classes
+             </Link>
+          </div>
+
+          <p className="mt-8 text-center text-[10px] text-[#9B7A5C] uppercase tracking-[2px] font-bold">
+            Yoga in the Park Nairobi
+          </p>
         </div>
-        <h1 className="text-4xl font-bold mb-4 text-[#66371B]">Subscription Active!</h1>
-        <p className="max-w-md text-[#9B7A5C] mb-10 leading-relaxed text-lg">
-          Welcome to the family! Your <strong>{plan.label}</strong> is now active. We've sent a confirmation to <strong>{checkoutInfo.email}</strong>.
-        </p>
-        <div className="p-4 rounded-xl border border-dashed border-[#E8DCC8] font-mono text-sm mb-12 bg-white/50 text-[#8A6240]">
-          Ref: {lastOrderId}
-        </div>
-        <Link href="/classes" className="btn-primary px-10 py-4 rounded-2xl">
-          View Classes
-        </Link>
       </div>
     );
   }
@@ -144,7 +217,7 @@ function ClassesCheckoutContent() {
     <div className="min-h-screen bg-[#F7F1E1] py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl mx-auto">
         <div className="flex items-center gap-4 mb-10">
-          <button onClick={() => router.back()} className="w-10 h-10 flex items-center justify-center rounded-full bg-white shadow-sm hover:bg-[#E8DCC8] transition-colors">
+          <button onClick={() => router.push('/classes')} className="w-10 h-10 flex items-center justify-center rounded-full bg-white shadow-sm hover:bg-[#E8DCC8] transition-colors">
             <ArrowLeft size={18} />
           </button>
           <h1 className="text-2xl font-bold text-[#66371B]">Class Subscription</h1>
@@ -189,6 +262,11 @@ function ClassesCheckoutContent() {
                         className="w-full bg-[#F0E8D8] border-none rounded-xl px-5 py-4 text-[#66371B] outline-none focus:ring-2 focus:ring-[#8A6240]" 
                         placeholder="07XX XXX XXX" 
                       />
+                      {process.env.NEXT_PUBLIC_PAYMENT_RECIPIENT_NAME && (
+                        <p className="mt-2 text-xs italic text-[#9B7A5C]">
+                          Note: Your M-Pesa prompt may show <strong>{process.env.NEXT_PUBLIC_PAYMENT_RECIPIENT_NAME}</strong> — this is our official payment partner for Yoga in the Park Nairobi.
+                        </p>
+                      )}
                     </div>
                   </div>
                 </>
@@ -199,6 +277,17 @@ function ClassesCheckoutContent() {
                   <p className="text-[#9B7A5C] text-sm max-w-xs">
                     Please check your phone for the M-Pesa prompt and enter your PIN.
                   </p>
+                  
+                  {showVerifyBtn && (
+                    <button 
+                      onClick={handleVerifyPayment} 
+                      disabled={isProcessing}
+                      className="mt-6 px-6 py-2 border-2 border-[#8A6240] text-[#66371B] rounded-xl font-bold text-sm hover:bg-[#8A6240] hover:text-white transition-all flex items-center gap-2"
+                    >
+                      {isProcessing ? <Loader2 className="animate-spin" size={14} /> : null}
+                      Verify Payment
+                    </button>
+                  )}
                   <button onClick={() => setCheckoutStep('init')} className="mt-8 text-xs font-bold text-[#9B7A5C] hover:text-[#66371B]">
                     Cancel & Edit Info
                   </button>

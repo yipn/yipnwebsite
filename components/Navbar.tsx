@@ -324,29 +324,6 @@ const Navbar = () => {
         @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
       `}</style>
 
-      {/* ── Announcement bar ── */}
-      <div
-        className="text-center text-xs py-2 px-4 font-medium tracking-wide"
-        style={{
-          backgroundColor: C.dark,
-          color: C.cream,
-          borderBottom: '1px solid rgba(247,241,225,0.2)',
-        }}
-      >
-        <span className="font-bold">WellFest</span> — Apr 25 &amp; 26, 2026 at
-        Ulinzi Sports Complex. Weekend wellness 9 AM – 4 PM. Starts in{' '}
-        <CountdownTimer targetDate="2026-04-25T09:00:00+03:00" />.{' '}
-        <a
-          href="https://www.kenyabuzz.com/events/event/wellfest"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-bold border-b-2 border-transparent hover:border-current transition-all duration-200"
-        >
-          Buy tickets
-        </a>
-        .
-      </div>
-
       {/* ── Main Navbar (plain <nav>, NO motion wrapper) ── */}
       <nav
         className="sticky top-0 z-40"

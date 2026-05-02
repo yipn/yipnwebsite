@@ -14,6 +14,7 @@ interface TicketPurchase {
   paymentStatus: string;
   orderNumber?: string;
   mpesaMessage?: string;
+  mpesaReceiptNumber?: string;
   meta: any;
 }
 
@@ -35,11 +36,12 @@ export default function TicketsPaymentsPage() {
   const filtered = items.filter(i => 
     i.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
     i.itemName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    i.email?.toLowerCase().includes(searchTerm.toLowerCase())
+    i.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    i.mpesaReceiptNumber?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const exportCSV = () => {
-    const headers = ['Date', 'Customer', 'Email', 'Phone', 'Event', 'Quantity', 'Amount', 'Status'];
+    const headers = ['Date', 'Customer', 'Email', 'Phone', 'Event', 'Quantity', 'Amount', 'Status', 'M-Pesa Code'];
     const rows = filtered.map(i => [
       new Date(i.date).toLocaleDateString(),
       i.customerName,
@@ -48,7 +50,8 @@ export default function TicketsPaymentsPage() {
       i.itemName,
       i.meta?.attendees?.length || i.meta?.quantity || 1,
       i.amount,
-      i.paymentStatus
+      i.paymentStatus,
+      i.mpesaReceiptNumber || ''
     ]);
 
     const csvContent = [headers, ...rows].map(e => e.join(',')).join('\n');
@@ -61,6 +64,25 @@ export default function TicketsPaymentsPage() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+  };
+
+  const handleConfirmManual = async (id: string) => {
+    if (!confirm('Are you sure you want to manually confirm this payment?')) return;
+    try {
+      const res = await fetch('/api/admin/payments/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference: id })
+      });
+      if (res.ok) {
+        setItems(prev => prev.map(item => item.id === id ? { ...item, paymentStatus: 'success' } : item));
+      } else {
+        const d = await res.json();
+        alert(d.error || 'Failed to confirm');
+      }
+    } catch (err) {
+      alert('Error confirming payment');
+    }
   };
 
   return (
@@ -107,13 +129,15 @@ export default function TicketsPaymentsPage() {
               <th>Quantity</th>
               <th>Amount</th>
               <th>Status</th>
+              <th>M-Pesa Code</th>
+              <th className="text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--admin-border)]">
             {loading ? (
-              <tr><td colSpan={6} className="px-6 py-12 text-center text-[var(--admin-muted)]"><Loader2 className="animate-spin mx-auto mb-2" /> Loading...</td></tr>
+              <tr><td colSpan={8} className="px-6 py-12 text-center text-[var(--admin-muted)]"><Loader2 className="animate-spin mx-auto mb-2" /> Loading...</td></tr>
             ) : filtered.length === 0 ? (
-              <tr><td colSpan={6} className="px-6 py-12 text-center text-[var(--admin-muted)]">No tickets found.</td></tr>
+              <tr><td colSpan={8} className="px-6 py-12 text-center text-[var(--admin-muted)]">No tickets found.</td></tr>
             ) : (
               filtered.map((item) => (
                 <tr key={item.id} className="hover:bg-[var(--admin-surface)]/50 transition-colors">
@@ -141,6 +165,25 @@ export default function TicketsPaymentsPage() {
                     }`}>
                       {item.paymentStatus}
                     </span>
+                  </td>
+                  <td className="px-6 py-4">
+                    {item.mpesaReceiptNumber ? (
+                      <span className="text-xs font-mono font-bold text-green-700 bg-green-50 px-2 py-1 rounded border border-green-100">
+                        {item.mpesaReceiptNumber}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-[var(--admin-muted)] italic">N/A</span>
+                    )}
+                  </td>
+                  <td className="px-6 py-4 text-right">
+                    {item.paymentStatus === 'pending' && (
+                      <button 
+                        onClick={() => handleConfirmManual(item.id)}
+                        className="text-[10px] font-bold text-green-600 hover:text-green-800 uppercase tracking-wider"
+                      >
+                        Confirm
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))

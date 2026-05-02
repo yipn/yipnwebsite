@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  ArrowLeft, ShoppingBag, X, Minus, Plus, Trash2, Check, Leaf, Box, LocateIcon, MapPin
+  ArrowLeft, ShoppingBag, X, Minus, Plus, Trash2, Check, Leaf, Box, LocateIcon, MapPin, Loader2, Download
 } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { clientDb } from '@/lib/firebase/firestore';
@@ -42,8 +42,10 @@ export default function MerchandiseCheckoutPage() {
   const [checkoutInfo, setCheckoutInfo] = useState({ name: '', email: '', phone: '', address: '' });
   const [checkoutStep, setCheckoutStep] = useState<'init' | 'waiting' | 'success'>('init');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [lastOrderId, setLastOrderId] = useState<string | null>(null);
   const [paymentStatusMsg, setPaymentStatusMsg] = useState('');
-  const [lastOrderId, setLastOrderId] = useState('');
+  const [showVerifyBtn, setShowVerifyBtn] = useState(false);
+  const [completedOrder, setCompletedOrder] = useState<{items: CartItem[], total: number, orderId: string, date: string} | null>(null);
 
   useEffect(() => {
     setCart(getCartFromStorage());
@@ -81,14 +83,22 @@ export default function MerchandiseCheckoutPage() {
     
     try {
       const formattedPhone = formatPhone(checkoutInfo.phone);
-      const res = await fetch('/api/payhero/stk-push', {
+      const res = await fetch('/api/payments/stk', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amount: total,
           phone: formattedPhone,
           type: 'shop_order',
-          meta: { ...checkoutInfo, items: cart.map(i => ({ id: i.product.id, name: i.product.name, qty: i.quantity })) }
+          meta: { 
+            ...checkoutInfo, 
+            items: cart.map(i => ({ 
+              id: i.product.id, 
+              name: i.product.name, 
+              quantity: i.quantity,
+              price: i.product.price 
+            })) 
+          }
         })
       });
       const data = await res.json();
@@ -98,12 +108,21 @@ export default function MerchandiseCheckoutPage() {
       setLastOrderId(data.reference);
       setCheckoutStep('waiting');
       setIsProcessing(false);
+      
+      // Show verify button after 15 seconds if still waiting
+      setTimeout(() => setShowVerifyBtn(true), 15000);
 
       // Start Real-Time Listener
       const unsub = onSnapshot(doc(clientDb, 'transactions', data.reference), (docSnap) => {
         if (docSnap.exists()) {
           const status = docSnap.data().status;
           if (status === 'success') {
+            setCompletedOrder({
+              items: [...cart],
+              total: total,
+              orderId: data.reference,
+              date: new Date().toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })
+            });
             setCheckoutStep('success');
             setCart([]);
             saveCartToStorage([]);
@@ -123,22 +142,133 @@ export default function MerchandiseCheckoutPage() {
     }
   };
 
-  if (checkoutStep === 'success') {
+  const handleVerifyPayment = async () => {
+    if (!lastOrderId) return;
+    setIsProcessing(true);
+    setPaymentStatusMsg('Verifying payment...');
+    try {
+      const res = await fetch(`/api/payments/status?reference=${lastOrderId}`);
+      const data = await res.json();
+      if (data.success && data.status === 'success') {
+        setCompletedOrder({
+          items: [...cart],
+          total: total,
+          orderId: lastOrderId,
+          date: new Date().toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })
+        });
+        setCheckoutStep('success');
+        setCart([]);
+        saveCartToStorage([]);
+      } else if (data.status === 'failed') {
+        alert('Payment failed. Please try again.');
+        setCheckoutStep('init');
+      } else {
+        alert('Payment still pending. If you have entered your PIN, please wait a few more seconds.');
+      }
+    } catch (err) {
+      console.error('Verify error:', err);
+    } finally {
+      setIsProcessing(false);
+      setPaymentStatusMsg('');
+    }
+  };
+
+  if (checkoutStep === 'success' && completedOrder) {
     return (
-      <div className="min-h-screen py-24 px-6 flex flex-col items-center justify-center text-center bg-[var(--color-cream)]">
-        <div className="w-24 h-24 rounded-full bg-[var(--color-accent)]/20 text-[var(--color-dark)] flex items-center justify-center mb-8 shadow-xl shadow-[var(--color-accent)]/10 animate-bounce">
-          <Check size={48} className="text-[var(--color-dark)]" />
+      <div className="min-h-screen py-24 px-6 flex flex-col items-center justify-center bg-[var(--color-cream)]">
+        {/* Confetti-like success animation would go here, but using premium static UI */}
+        
+        <div className="w-full max-w-2xl bg-white rounded-[2.5rem] shadow-2xl shadow-[var(--color-dark)]/5 overflow-hidden border border-[var(--color-pale)]">
+          {/* Header */}
+          <div className="bg-[var(--color-dark)] p-10 text-center relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full -mr-10 -mt-10 blur-2xl" />
+            <div className="absolute bottom-0 left-0 w-24 h-24 bg-[var(--color-tan)]/20 rounded-full -ml-12 -mb-12 blur-2xl" />
+            
+            <div className="relative z-10">
+              <div className="w-16 h-16 rounded-full bg-[var(--color-accent)]/20 text-[var(--color-accent)] flex items-center justify-center mx-auto mb-6">
+                <Check size={32} />
+              </div>
+              <h1 className="text-3xl font-bold text-[var(--color-cream)] font-heading tracking-tight">Order Confirmed!</h1>
+              <p className="text-[var(--color-cream)]/70 text-sm mt-2">We've sent a receipt to {checkoutInfo.email}</p>
+            </div>
+          </div>
+
+          {/* Receipt Content */}
+          <div className="p-8 md:p-12">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 pb-8 border-b border-[var(--color-pale)]">
+              <div>
+                <p className="text-[10px] uppercase font-bold text-[var(--color-muted)] tracking-widest mb-1">Order Number</p>
+                <div className="flex items-center gap-3">
+                   <span className="text-lg font-mono font-bold text-[var(--color-dark)]">{completedOrder.orderId}</span>
+                   <span className="px-3 py-1 bg-[var(--color-cream)] text-[var(--color-tan)] rounded-full text-[10px] font-bold">PAID</span>
+                </div>
+              </div>
+              <div className="mt-4 md:mt-0 text-left md:text-right">
+                <p className="text-[10px] uppercase font-bold text-[var(--color-muted)] tracking-widest mb-1">Date</p>
+                <p className="font-bold text-[var(--color-dark)]">{completedOrder.date}</p>
+              </div>
+            </div>
+
+            {/* Items */}
+            <div className="space-y-6 mb-10">
+              {completedOrder.items.map((item, idx) => (
+                <div key={idx} className="flex justify-between items-center bg-[var(--color-cream)]/30 p-4 rounded-2xl border border-[var(--color-pale)]/50">
+                  <div className="flex items-center gap-4">
+                    <div className="w-14 h-14 rounded-xl bg-white border border-[var(--color-pale)] overflow-hidden shrink-0">
+                      {item.product.imageUrl && (
+                        <Image src={item.product.imageUrl} alt={item.product.name} width={56} height={56} className="object-cover w-full h-full" />
+                      )}
+                    </div>
+                    <div>
+                      <p className="font-bold text-[var(--color-dark)] text-sm">{item.product.name}</p>
+                      <p className="text-[10px] text-[var(--color-muted)] mt-0.5">
+                        {item.selectedVariants ? Object.values(item.selectedVariants).join(' / ') : 'Standard'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs font-bold text-[var(--color-dark)]">KSh {item.product.price.toLocaleString()}</p>
+                    <p className="text-[10px] text-[var(--color-muted)]">Qty: {item.quantity}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Total Section */}
+            <div className="pt-8 border-t border-[var(--color-pale)] flex justify-between items-end">
+              <div>
+                <p className="text-[10px] uppercase font-bold text-[var(--color-muted)] tracking-widest mb-1">Subtotal</p>
+                <p className="text-sm font-bold text-[var(--color-dark)]">KSh {completedOrder.total.toLocaleString()}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-[11px] uppercase font-bold text-[var(--color-tan)] tracking-widest mb-1">Total Amount</p>
+                <p className="text-4xl font-black text-[var(--color-dark)] font-heading">KSh {completedOrder.total.toLocaleString()}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Footer Actions */}
+          <div className="bg-[var(--color-cream)] p-8 flex flex-col sm:flex-row gap-6 justify-between items-center border-t border-[var(--color-pale)]">
+             <a 
+               href={`/api/receipts/${completedOrder.orderId}/pdf`} 
+               download
+               className="flex items-center gap-3 px-6 py-3 bg-[var(--color-tan)] text-white rounded-2xl text-xs font-bold shadow-lg shadow-[var(--color-tan)]/10 hover:brightness-110 transition-all group"
+             >
+               <Download size={14} />
+               Download Receipt (PDF)
+             </a>
+             <Link 
+               href="/shop" 
+               className="w-full sm:w-auto px-10 py-4 bg-[var(--color-dark)] text-[var(--color-cream)] rounded-2xl text-sm font-bold shadow-xl shadow-[var(--color-dark)]/25 hover:bg-[var(--color-tan)] hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2"
+             >
+               Return to Shop
+             </Link>
+          </div>
         </div>
-        <h1 className="text-4xl sm:text-5xl font-bold mb-4 font-heading text-[var(--color-dark)] tracking-tight">Order Confirmed!</h1>
-        <p className="max-w-md text-[var(--color-muted)] mb-10 leading-relaxed text-lg">
-           Your mindful gear is being prepared. We have sent a receipt to <span className="font-bold text-[var(--color-dark)]">{checkoutInfo.email}</span>.
+        
+        <p className="mt-12 text-[var(--color-muted)] text-xs italic">
+           Need help? Contact us at support@yogaintheparknairobi.com
         </p>
-        <div className="p-5 rounded-2xl border border-dashed border-[var(--color-pale)] font-mono text-sm mb-12 bg-white/50 text-[var(--color-tan)] shadow-sm">
-           Order Reference: {lastOrderId}
-        </div>
-        <Link href="/shop" className="px-10 py-5 bg-[var(--color-dark)] text-white rounded-2xl font-bold hover:bg-[var(--color-tan)] transition-all shadow-xl hover:-translate-y-1">
-           Continue Shopping
-        </Link>
       </div>
     );
   }
@@ -147,7 +277,7 @@ export default function MerchandiseCheckoutPage() {
     <div className="min-h-screen bg-[var(--color-cream)] py-12 px-4 sm:px-6 lg:px-8 font-body">
       <div className="max-w-6xl mx-auto">
         <div className="flex items-center gap-4 mb-10">
-          <button onClick={() => router.back()} className="w-12 h-12 flex items-center justify-center rounded-full bg-white shadow-sm text-[var(--color-dark)] hover:bg-[var(--color-pale)] transition-colors">
+          <button onClick={() => router.push('/shop')} className="w-12 h-12 flex items-center justify-center rounded-full bg-white shadow-sm text-[var(--color-dark)] hover:bg-[var(--color-pale)] transition-colors">
             <ArrowLeft size={20} />
           </button>
           <div>
@@ -180,6 +310,11 @@ export default function MerchandiseCheckoutPage() {
                     <div>
                       <label className="block text-[11px] font-bold text-[var(--color-muted)] uppercase tracking-widest mb-2">M-Pesa Number</label>
                       <input type="tel" placeholder="07XX XXX XXX / 01XX XXX XXX" value={checkoutInfo.phone} onChange={e => setCheckoutInfo(p => ({ ...p, phone: e.target.value }))} className="w-full bg-[var(--color-cream)] border-none rounded-2xl px-5 py-4 text-[var(--color-dark)] focus:ring-2 focus:ring-[var(--color-tan)] outline-none transition-all placeholder-[var(--color-muted)]/50" />
+                      {process.env.NEXT_PUBLIC_PAYMENT_RECIPIENT_NAME && (
+                        <p className="mt-2 text-xs italic text-[var(--color-muted)]">
+                          Note: Your M-Pesa prompt may show <strong>{process.env.NEXT_PUBLIC_PAYMENT_RECIPIENT_NAME}</strong> — this is our official payment partner for Yoga in the Park Nairobi.
+                        </p>
+                      )}
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold text-[var(--color-muted)] uppercase tracking-widest mb-2">Delivery Address</label>
@@ -195,6 +330,17 @@ export default function MerchandiseCheckoutPage() {
                     We've sent an M-Pesa prompt to <span className="font-bold text-[var(--color-dark)]">{checkoutInfo.phone}</span>. Please enter your PIN to confirm.
                   </p>
                   <p className="text-xs text-[var(--color-tan)] mt-6 animate-pulse">Waiting for M-Pesa confirmation...</p>
+                  
+                  {showVerifyBtn && (
+                    <button 
+                      onClick={handleVerifyPayment} 
+                      disabled={isProcessing}
+                      className="mt-6 px-6 py-2 border-2 border-[var(--color-accent)] text-[var(--color-dark)] rounded-xl font-bold text-sm hover:bg-[var(--color-accent)] transition-all flex items-center gap-2"
+                    >
+                      {isProcessing ? <Loader2 className="animate-spin" size={14} /> : null}
+                      Verify Payment
+                    </button>
+                  )}
                   
                    <button onClick={() => setCheckoutStep('init')} className="mt-8 text-sm font-bold text-[var(--color-muted)] hover:text-[var(--color-dark)] transition-colors">
                      Cancel payment
