@@ -93,8 +93,11 @@ export default function ClassDetailsPage() {
                 const q = query(collection(db, 'classes'), where('slug', '==', slug));
                 const snap = await getDocs(q);
                 if (!snap.empty && mounted) {
-                    const docData = snap.docs[0].data() as Omit<ClassItem, 'id'>;
-                    setClassItem({ id: snap.docs[0].id, ...docData });
+                    const firstDoc = snap.docs[0];
+                    if (firstDoc) {
+                        const docData = firstDoc.data() as Omit<ClassItem, 'id'>;
+                        setClassItem({ id: firstDoc.id, ...docData });
+                    }
                 }
             } catch (err) {
                 console.error('Firestore error:', err);

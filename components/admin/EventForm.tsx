@@ -1,23 +1,44 @@
 'use client';
 
-import { FormEvent, useRef, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Image as ImageIcon } from 'lucide-react';
+import { Image as ImageIcon, Save, Trash2, X } from 'lucide-react';
 import MediaPicker from '@/components/admin/MediaPicker';
 import { normalizeImageUrl } from '@/lib/media';
+import { 
+  FormField, 
+  Button, 
+  Card, 
+  ToggleSwitch, 
+  RadioPillGroup, 
+  UploadZone, 
+  useAdminToast,
+  RichTextEditor
+} from '@/components/admin/ui';
+import { updateEvent, createEvent } from '@/lib/admin/actions/events';
+import { YIPNEvent, PricingTier } from '@/types/firestore';
 
-const EVENT_TYPES = ['class', 'workshop', 'retreat', 'meditation', 'festival'];
+const EVENT_TYPES = [
+  { label: 'Class', value: 'class' },
+  { label: 'Workshop', value: 'workshop' },
+  { label: 'Festival', value: 'festival' }
+];
+
+const STATUS_OPTIONS = [
+  { label: 'Active', value: 'Active' },
+  { label: 'Draft', value: 'Draft' },
+  { label: 'Done', value: 'Done' }
+];
 
 const toSlug = (v: string) =>
   v.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-');
 
-export default function EventForm({ initialData }: { initialData?: any }) {
+export default function EventForm({ initialData }: { initialData?: YIPNEvent }) {
   const router = useRouter();
+  const { showToast } = useAdminToast();
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ text: string; type: 'ok' | 'err' } | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
   
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [existingImages, setExistingImages] = useState<string[]>(initialData?.images || []);
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
 
@@ -32,25 +53,20 @@ export default function EventForm({ initialData }: { initialData?: any }) {
     location: initialData?.location || '',
     locationDetail: initialData?.locationDetail || '',
     type: initialData?.type || 'class',
-    capacity: String(initialData?.capacity || 50),
-    registered: String(initialData?.registered || 0),
+    capacity: String(initialData?.totalTickets || 50),
+    registered: String(initialData?.ticketsSold || 0),
     instructor: initialData?.instructor || 'YIPN Team',
     tags: (initialData?.tags || []).join(', '),
-    featured: initialData?.featured || false,
-    externalLink: initialData?.externalLink || '',
-    useExternalLink: initialData?.useExternalLink || false,
+    featured: initialData?.isFeatured ?? initialData?.featured ?? false,
+    externalUrl: initialData?.externalUrl ?? initialData?.externalLink ?? '',
+    useExternalLink: initialData?.useExternalLink ?? false,
     includes: (initialData?.includes || []).join(', '),
-    status: initialData?.status || (initialData?.isActive === false ? 'inactive' : 'active'),
+    status: (initialData?.status || 'Draft') as 'Active' | 'Draft' | 'Done',
   });
 
-  const [prices, setPrices] = useState<{label: string, amount: number}[]>(initialData?.prices || []);
+  const [prices, setPrices] = useState<PricingTier[]>(initialData?.pricingOptions || initialData?.prices || []);
   const [newPriceLabel, setNewPriceLabel] = useState('');
   const [newPriceAmount, setNewPriceAmount] = useState('');
-
-  function msg(text: string, type: 'ok' | 'err' = 'ok') {
-    setMessage({ text, type });
-    setTimeout(() => setMessage(null), 4000);
-  }
 
   function addPrice() {
     const amount = Number(newPriceAmount);
@@ -58,234 +74,319 @@ export default function EventForm({ initialData }: { initialData?: any }) {
     setPrices([...prices, { label: newPriceLabel.trim(), amount }]);
     setNewPriceLabel('');
     setNewPriceAmount('');
+    setIsDirty(true);
   }
 
   function removePrice(idx: number) {
     setPrices(prices.filter((_, i) => i !== idx));
+    setIsDirty(true);
   }
 
-  async function uploadImages(): Promise<string[]> {
-    const urls: string[] = [];
-    for (const file of imageFiles) {
-      const fd = new FormData();
-      fd.append('file', file);
-      fd.append('folder', 'events');
-      const res = await fetch('/api/admin/upload', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? 'Upload failed.');
-      urls.push(data.url);
+  const handleFieldChange = (field: string, value: string | boolean) => {
+    setForm(prev => ({ ...prev, [field]: value }));
+    setIsDirty(true);
+    if (field === 'title' && !initialData?.id) {
+      setForm(prev => ({ ...prev, slug: toSlug(value as string) }));
     }
-    return urls;
-  }
+  };
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: FormEvent) {
+    if (e) e.preventDefault();
     if (!form.title.trim() || !form.date || !form.time || !form.location) {
-      msg('Required fields: Title, Date, Time, Location.', 'err'); return;
+      showToast('Please fill in all required fields.', 'error');
+      return;
     }
+    
     setSaving(true);
     try {
-      const newUrls = imageFiles.length > 0 ? await uploadImages() : [];
-      const allImages = [...existingImages, ...newUrls];
-
-      // Maintain isActive compatibility
-      const isActive = form.status === 'active';
-
       const payload = {
         ...form,
-        capacity: Number(form.capacity),
-        registered: Number(form.registered),
-        prices,
-        images: allImages,
+        totalTickets: Number(form.capacity),
+        ticketsSold: Number(form.registered),
+        pricingOptions: prices,
+        images: existingImages,
         tags: form.tags.split(',').map((t: string) => t.trim()).filter(Boolean),
         includes: form.includes.split(',').map((t: string) => t.trim()).filter(Boolean),
         slug: form.slug.trim() || toSlug(form.title),
-        isActive
+        isActive: form.status === 'Active',
+        ticketPrice: prices[0]?.amount || 0,
+        isFeatured: form.featured,
+        externalUrl: form.externalUrl,
       };
 
-      const res = await fetch('/api/admin/events', {
-        method: initialData?.id ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(initialData?.id ? { id: initialData.id, ...payload } : payload),
-      });
+      if (initialData?.id) {
+        await updateEvent(initialData.id, payload as any);
+        showToast('Event updated successfully', 'success');
+      } else {
+        await createEvent(payload as any);
+        showToast('Event created successfully', 'success');
+      }
       
-      if (!res.ok) throw new Error('Save failed.');
-      msg(initialData?.id ? 'Event updated!' : 'Event created!');
-      
-      setTimeout(() => {
-        router.push('/admin/events');
-      }, 1000);
+      setIsDirty(false);
+      router.push('/admin/events');
     } catch (err) {
-      msg(err instanceof Error ? err.message : 'Failed to save.', 'err');
+      showToast('Failed to save event', 'error');
       setSaving(false);
     }
   }
 
   return (
-    <div className="admin-card p-6 mb-8">
-      {message ? (
-        <div style={{ marginBottom: 20, padding: '10px 16px', borderRadius: 10, fontSize: 13, fontWeight: 500, background: message.type === 'ok' ? '#ecfdf5' : '#fff1f0', color: message.type === 'ok' ? '#047857' : '#c0392b', border: `1px solid ${message.type === 'ok' ? '#a7f3d0' : '#fcc'}` }}>
-          {message.text}
-        </div>
-      ) : null}
+    <div className="pb-20">
+      <Card className="p-8">
+        <form onSubmit={handleSubmit} className="space-y-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <FormField 
+              label="Event Title" 
+              required
+              value={form.title} 
+              onChange={(e) => handleFieldChange('title', e.target.value)} 
+              placeholder="e.g. Moonlight Yoga Session"
+            />
+            <div className="space-y-1">
+              <FormField 
+                label="URL Slug" 
+                value={form.slug} 
+                onChange={(e) => handleFieldChange('slug', toSlug(e.target.value))} 
+                placeholder="moonlight-yoga-session"
+              />
+              <p className="text-[11px] text-[var(--color-muted)] px-1">
+                yogaintheparknairobi.com/events/{form.slug || '...'}
+              </p>
+            </div>
+          </div>
 
-      <form onSubmit={handleSubmit}>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-          <div>
-            <label className="field-label">Event Title *</label>
-            <input className="field-input" value={form.title} onChange={(e) => setForm(p => ({ ...p, title: e.target.value, slug: p.slug || toSlug(e.target.value) }))} />
-          </div>
-          <div>
-            <label className="field-label">URL Slug</label>
-            <input className="field-input" value={form.slug} onChange={(e) => setForm(p => ({ ...p, slug: toSlug(e.target.value) }))} />
-          </div>
-        </div>
+          <FormField 
+            label="Subtitle" 
+            value={form.subtitle} 
+            onChange={(e) => handleFieldChange('subtitle', e.target.value)} 
+            placeholder="A short catchphrase for the event card"
+          />
 
-        <div className="mb-4">
-          <label className="field-label">Subtitle (Short catchphrase)</label>
-          <input className="field-input" value={form.subtitle} onChange={(e) => setForm(p => ({ ...p, subtitle: e.target.value }))} />
-        </div>
+          <RichTextEditor 
+            label="Description" 
+            content={form.description} 
+            onChange={(v) => handleFieldChange('description', v)} 
+            placeholder="Full event details and what to expect..."
+            minHeight={300}
+          />
 
-        <div className="mb-4">
-          <label className="field-label">Description</label>
-          <textarea className="field-textarea" rows={4} value={form.description} onChange={(e) => setForm(p => ({ ...p, description: e.target.value }))} />
-        </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <FormField 
+              type="date" 
+              label="Date" 
+              required
+              value={form.date} 
+              onChange={(e) => handleFieldChange('date', e.target.value)} 
+            />
+            <FormField 
+              type="date" 
+              label="End Date" 
+              value={form.endDate} 
+              onChange={(e) => handleFieldChange('endDate', e.target.value)} 
+              helperText="Optional for multi-day events"
+            />
+            <FormField 
+              label="Time" 
+              required
+              value={form.time} 
+              onChange={(e) => handleFieldChange('time', e.target.value)} 
+              placeholder="e.g. 9:00 AM – 4:00 PM"
+            />
+          </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-          <div>
-            <label className="field-label">Date *</label>
-            <input type="date" className="field-input" value={form.date} onChange={(e) => setForm(p => ({ ...p, date: e.target.value }))} />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <FormField 
+              label="Location" 
+              required
+              value={form.location} 
+              onChange={(e) => handleFieldChange('location', e.target.value)} 
+              placeholder="e.g. Karura Forest"
+            />
+            <FormField 
+              label="Location Detail" 
+              value={form.locationDetail} 
+              onChange={(e) => handleFieldChange('locationDetail', e.target.value)} 
+              placeholder="e.g. Nairobi, Kenya"
+            />
           </div>
-          <div>
-            <label className="field-label">End Date (Optional)</label>
-            <input type="date" className="field-input" value={form.endDate} onChange={(e) => setForm(p => ({ ...p, endDate: e.target.value }))} />
-          </div>
-          <div>
-            <label className="field-label">Time (e.g. 9:00 AM – 4:00 PM) *</label>
-            <input className="field-input" value={form.time} onChange={(e) => setForm(p => ({ ...p, time: e.target.value }))} />
-          </div>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-          <div>
-            <label className="field-label">Location *</label>
-            <input className="field-input" value={form.location} onChange={(e) => setForm(p => ({ ...p, location: e.target.value }))} />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-10 border-t border-[var(--color-pale)] pt-8">
+            <div className="space-y-4">
+              <label className="text-[12px] font-medium text-[var(--color-dark)] uppercase tracking-wider">Event Type</label>
+              <RadioPillGroup 
+                options={EVENT_TYPES} 
+                value={form.type} 
+                onChange={(v) => handleFieldChange('type', v)} 
+              />
+            </div>
+            <div className="space-y-4">
+              <label className="text-[12px] font-medium text-[var(--color-dark)] uppercase tracking-wider">Status</label>
+              <RadioPillGroup 
+                options={STATUS_OPTIONS} 
+                value={form.status} 
+                onChange={(v) => handleFieldChange('status', v as any)} 
+              />
+            </div>
           </div>
-          <div>
-            <label className="field-label">Location Detail (Nairobi, etc.)</label>
-            <input className="field-input" value={form.locationDetail} onChange={(e) => setForm(p => ({ ...p, locationDetail: e.target.value }))} />
-          </div>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4 items-end">
-          <div>
-            <label className="field-label">Type</label>
-            <select className="field-select" value={form.type} onChange={(e) => setForm(p => ({ ...p, type: e.target.value as any }))}>
-              {EVENT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-            </select>
+          <div className="flex flex-wrap gap-12 items-center border-t border-[var(--color-pale)] pt-8">
+            <div className="flex items-center gap-4">
+              <ToggleSwitch 
+                checked={form.featured} 
+                onChange={(v) => handleFieldChange('featured', v)} 
+              />
+              <span className="text-[13px] font-medium text-[var(--color-dark)]">Featured Event?</span>
+            </div>
+            <div className="flex items-center gap-4">
+              <ToggleSwitch 
+                checked={form.useExternalLink} 
+                onChange={(v) => handleFieldChange('useExternalLink', v)} 
+              />
+              <span className="text-[13px] font-medium text-[var(--color-dark)]">Use External Ticket Link?</span>
+            </div>
           </div>
-          <div>
-            <label className="field-label">Capacity</label>
-            <input type="number" className="field-input" value={form.capacity} onChange={(e) => setForm(p => ({ ...p, capacity: e.target.value }))} />
-          </div>
-          <div>
-            <label className="field-label">Instructor</label>
-            <input className="field-input" value={form.instructor} onChange={(e) => setForm(p => ({ ...p, instructor: e.target.value }))} />
-          </div>
-          <div>
-             <label className="field-label">Status</label>
-             <select className="field-select" value={form.status} onChange={(e) => setForm(p => ({ ...p, status: e.target.value as any }))}>
-               <option value="active">Active (Visible)</option>
-               <option value="inactive">Inactive (Hidden)</option>
-               <option value="done">Done (Past Event)</option>
-             </select>
-          </div>
-        </div>
-        
-        <div className="flex flex-wrap gap-6 items-center mb-6 pt-2">
-          <label className="flex items-center gap-2 cursor-pointer text-sm font-medium">
-            <input type="checkbox" checked={form.featured} onChange={(e) => setForm(p => ({ ...p, featured: e.target.checked }))} /> Featured?
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer text-sm font-medium">
-            <input type="checkbox" checked={form.useExternalLink} onChange={(e) => setForm(p => ({ ...p, useExternalLink: e.target.checked }))} /> Use External Link?
-          </label>
-        </div>
 
-        {form.useExternalLink && (
-          <div className="mb-4">
-            <label className="field-label">External Ticket Link (e.g. KenyaBuzz, M-Tiketi)</label>
-            <input className="field-input" value={form.externalLink} onChange={(e) => setForm(p => ({ ...p, externalLink: e.target.value }))} placeholder="https://..." />
-          </div>
-        )}
+          {form.useExternalLink && (
+            <FormField 
+              label="External Ticket URL" 
+              value={form.externalUrl} 
+              onChange={(e) => handleFieldChange('externalUrl', e.target.value)} 
+              placeholder="https://kenyabuzz.com/events/..."
+            />
+          )}
 
-        <div className="mb-6 p-4 border border-[var(--admin-border)] rounded-xl bg-[var(--admin-surface)]/30">
-          <p className="field-label mb-3">Pricing Options</p>
-          <div className="flex flex-col sm:flex-row gap-2 mb-4">
-            <input className="field-input flex-1" placeholder="Label (e.g. Regular)" value={newPriceLabel} onChange={e => setNewPriceLabel(e.target.value)} />
-            <input type="number" className="field-input flex-1" placeholder="Amount (Ksh)" value={newPriceAmount} onChange={e => setNewPriceAmount(e.target.value)} />
-            <button type="button" className="btn-secondary" onClick={addPrice}>Add</button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {prices.map((p, i) => (
-              <div key={i} className="badge badge-accent flex items-center gap-2 px-3 py-1.5">
-                {p.label}: Ksh {p.amount}
-                <button type="button" onClick={() => removePrice(i)} className="border-none bg-transparent cursor-pointer font-bold hover:text-red-500">×</button>
+          <div className="space-y-6 border-t border-[var(--color-pale)] pt-8">
+            <label className="text-[12px] font-medium text-[var(--color-dark)] uppercase tracking-wider">Pricing Options</label>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-[var(--color-light-cream)] p-4 rounded-xl border border-[var(--color-pale)]">
+              <FormField 
+                label="Option Label" 
+                value={newPriceLabel} 
+                onChange={e => setNewPriceLabel(e.target.value)} 
+                placeholder="e.g. Early Bird"
+              />
+              <FormField 
+                type="number"
+                label="Amount (KES)" 
+                value={newPriceAmount} 
+                onChange={e => setNewPriceAmount(e.target.value)} 
+                placeholder="1500"
+              />
+              <div className="flex items-end">
+                <Button 
+                  type="button" 
+                  variant="primary" 
+                  className="w-full"
+                  onClick={addPrice}
+                  disabled={!newPriceLabel || !newPriceAmount}
+                >
+                  Add Price
+                </Button>
               </div>
-            ))}
+            </div>
+            
+            <div className="flex flex-wrap gap-3">
+              {prices.map((p, i) => (
+                <div key={i} className="flex items-center gap-2 bg-[var(--color-white)] border border-[var(--color-pale)] px-3 py-2 rounded-full text-[13px] font-medium text-[var(--color-dark)]">
+                  <span className="text-[var(--color-tan)]">{p.label}:</span>
+                  <span>KES {p.amount.toLocaleString()}</span>
+                  <button type="button" onClick={() => removePrice(i)} className="text-[var(--color-alert)] hover:bg-[var(--color-light-cream)] rounded-full p-0.5 transition-colors">
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
+              {prices.length === 0 && (
+                <p className="text-[13px] text-[var(--color-muted)] italic">No pricing tiers added yet.</p>
+              )}
+            </div>
           </div>
-        </div>
 
-        <div className="mb-6 pt-4 border-t border-[var(--admin-border)]">
-          <label className="field-label">Includes (comma separated)</label>
-          <input className="field-input" value={form.includes} onChange={e => setForm(p => ({ ...p, includes: e.target.value }))} placeholder="Yoga session, Goodie bag, Lunch" />
-        </div>
+          <div className="space-y-6 border-t border-[var(--color-pale)] pt-8">
+            <div className="flex justify-between items-center">
+              <label className="text-[12px] font-medium text-[var(--color-dark)] uppercase tracking-wider">Event Media</label>
+              <Button 
+                type="button" 
+                variant="ghost" 
+                icon={<ImageIcon size={16} />}
+                onClick={() => setMediaPickerOpen(true)}
+              >
+                Gallery
+              </Button>
+            </div>
+            
+            <UploadZone 
+              onFiles={async (files) => {
+                const file = files[0];
+                if (!file) return;
+                const formData = new FormData();
+                formData.append('file', file);
+                formData.append('folder', 'events');
+                try {
+                  const res = await fetch('/api/admin/upload', { method: 'POST', body: formData });
+                  const data = await res.json();
+                  if (res.ok) setExistingImages(prev => [...prev, data.url]);
+                } catch (err) {
+                  showToast('Upload failed', 'error');
+                }
+              }}
+              className="h-32"
+            />
 
-        <div className="mb-8">
-          <div className="flex justify-between items-center mb-4">
-            <label className="field-label m-0">Images</label>
-            <button
-              type="button"
-              onClick={() => setMediaPickerOpen(true)}
-              className="text-xs font-bold text-[var(--admin-accent)] bg-transparent border-none cursor-pointer flex items-center gap-1.5 hover:underline"
-            >
-              <ImageIcon size={14} /> Select from Gallery
-            </button>
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-4">
+              {existingImages.map((url) => (
+                <div key={url} className="relative aspect-square group rounded-lg overflow-hidden border border-[var(--color-pale)]">
+                  <img src={normalizeImageUrl(url)} className="w-full h-full object-cover transition-transform group-hover:scale-110" alt="Event" />
+                  <button 
+                    type="button" 
+                    className="absolute top-1 right-1 p-1 bg-white/90 text-[var(--color-alert)] rounded-full opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
+                    onClick={() => {
+                      setExistingImages(prev => prev.filter(u => u !== url));
+                      setIsDirty(true);
+                    }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
-          
-          <input type="file" ref={fileRef} multiple onChange={e => setImageFiles(e.target.files ? Array.from(e.target.files) : [])} className="text-sm w-full mb-4" />
+        </form>
+      </Card>
 
-          <div className="flex gap-3 flex-wrap">
-            {existingImages.map(url => (
-              <div key={url} className="relative group">
-                <img src={normalizeImageUrl(url)} className="w-20 h-20 object-cover rounded-lg border border-[var(--admin-border)]" />
-                <button type="button" className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-red-500 text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => setExistingImages(prev => prev.filter(u => u !== url))}>×</button>
-              </div>
-            ))}
-            {imageFiles.map((file, i) => (
-              <div key={i} className="relative">
-                <img src={URL.createObjectURL(file)} className="w-20 h-20 object-cover rounded-lg opacity-60" />
-                <div className="absolute inset-0 flex items-center justify-center text-[10px] font-bold">New</div>
-              </div>
-            ))}
-          </div>
+      <MediaPicker
+        open={mediaPickerOpen}
+        onClose={() => setMediaPickerOpen(false)}
+        multiple
+        onSelect={(selected) => {
+          const urls = selected.map(s => s.url);
+          setExistingImages(prev => [...new Set([...prev, ...urls])]);
+          setIsDirty(true);
+        }}
+        title="Select Event Images"
+      />
+
+      <div className="fixed bottom-0 left-[220px] right-0 bg-[var(--color-white)] border-t border-[var(--color-pale)] px-8 py-4 flex items-center justify-between z-30 animate-in slide-in-from-bottom duration-300">
+        <div className="flex items-center gap-2">
+          {isDirty ? (
+            <div className="flex items-center gap-2 text-[12px] text-[var(--color-tan)]">
+              <div className="w-2 h-2 rounded-full bg-[var(--color-accent)] animate-pulse" />
+              Unsaved changes detected
+            </div>
+          ) : (
+            <div className="text-[12px] text-[var(--color-muted)]">All changes saved</div>
+          )}
         </div>
-
-        <MediaPicker
-          open={mediaPickerOpen}
-          onClose={() => setMediaPickerOpen(false)}
-          multiple
-          onSelect={(selected) => {
-            const urls = selected.map(s => s.url);
-            setExistingImages(prev => [...new Set([...prev, ...urls])]);
-          }}
-          title="Select Event Images"
-        />
-
-        <div className="flex gap-3">
-          <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving...' : (initialData?.id ? 'Update Event' : 'Create Event')}</button>
-          <button type="button" className="btn-secondary" onClick={() => router.push('/admin/events')}>Cancel</button>
+        <div className="flex gap-4">
+          <Button variant="ghost" onClick={() => router.push('/admin/events')}>Cancel</Button>
+          <Button 
+            variant="primary" 
+            icon={<Save size={18} />} 
+            loading={saving}
+            onClick={() => handleSubmit()}
+          >
+            {initialData?.id ? 'Save Changes' : 'Create Event'}
+          </Button>
         </div>
-      </form>
+      </div>
     </div>
   );
 }

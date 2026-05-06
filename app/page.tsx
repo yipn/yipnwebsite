@@ -567,7 +567,7 @@ export default function HomePage() {
                 <div key={currentIdx} className="t-fade">
 
                   {/* ── Fixed star rating ── */}
-                  <StarRating rating={reviews[currentIdx].rating} />
+                  <StarRating rating={reviews[currentIdx]?.rating ?? 0} />
 
                   <p className="text-base sm:text-lg leading-relaxed italic text-white/90 mb-7">
                     &ldquo;{reviews[currentIdx]?.text}&rdquo;
@@ -578,7 +578,7 @@ export default function HomePage() {
                     <p className="text-sm text-white/70">{reviews[currentIdx]?.role}</p>
                   </div>
                   <p className="text-[10px] text-yellow-300/80 mt-2 font-bold tracking-widest uppercase">
-                    Rating: {reviews[currentIdx].rating.toFixed(1)}
+                    Rating: {(reviews[currentIdx]?.rating ?? 0).toFixed(1)}
                   </p>
                 </div>
               ) : (

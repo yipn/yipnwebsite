@@ -147,10 +147,12 @@ export async function sendNewsletterEmail({
   to,
   subject,
   content,
+  attachments = [],
 }: {
   to: string;
   subject: string;
   content: string;
+  attachments?: string[];
 }) {
   if (!hasSmtpConfig()) {
     console.warn(`[Newsletter] SMTP not configured. Newsletter to ${to} skipped.`);
@@ -165,7 +167,7 @@ export async function sendNewsletterEmail({
       </div>
       
       <div style="padding: 32px 24px; color: #66371B; line-height: 1.6;">
-        ${content.replace(/\n/g, '<br/>')}
+        ${content}
       </div>
 
       <div style="background-color: #F7F1E1; padding: 20px; text-align: center; color: #9B7A5C; font-size: 11px;">
@@ -177,11 +179,17 @@ export async function sendNewsletterEmail({
     </div>
   `;
 
+  const mailAttachments = attachments.map(url => ({
+    filename: url.split('/').pop() || 'attachment',
+    path: url
+  }));
+
   return await transporter.sendMail({
     from: `"Yoga in the Park" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`,
     to,
     subject: subject,
     html: htmlContent,
+    attachments: mailAttachments,
     headers: {
       'List-Unsubscribe': `<${process.env.NEXT_PUBLIC_APP_URL}/api/newsletter/unsubscribe?email=${encodeURIComponent(to)}>`
     }

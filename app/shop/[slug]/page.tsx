@@ -14,6 +14,7 @@ import { clientDb } from '@/lib/firebase/firestore';
 import { normalizeImageUrl } from '@/lib/media';
 import { Product, ProductVariant, CartItem } from '@/lib/shop';
 import CartDrawer from '@/components/CartDrawer';
+import { useToast } from '@/components/ui/Toast';
 
 const PaymentProgress = ({ status }: { status: string }) => {
   const step = status.includes('Awaiting') ? 2 : status.includes('Initiating') ? 1 : status.includes('successful') ? 4 : 3;
@@ -35,6 +36,12 @@ const PaymentProgress = ({ status }: { status: string }) => {
 
 // ─── Re-use types & helpers from shop/page ────────────────────────────────────
 // ─── Shared Types moved to lib/shop ───
+
+const extractExcerpt = (content: string) => {
+  if (!content) return '';
+  const clean = content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  return clean.length > 155 ? `${clean.slice(0, 155)}...` : clean;
+};
 
 const toSlug = (name: string) =>
   name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -189,7 +196,9 @@ const RelatedCard: React.FC<{ product: Product }> = ({ product }) => {
       </div>
       <div className="p-4">
         <h4 className="text-sm font-bold leading-snug mb-1" style={{ color: 'var(--color-dark, #66371B)', fontFamily: "'Cormorant Garamond', serif" }}>{product.name}</h4>
-        <p className="text-xs line-clamp-2 mb-3" style={{ color: 'var(--color-muted, #9B7A5C)' }}>{product.description}</p>
+        <p className="text-xs line-clamp-2 mb-3" style={{ color: 'var(--color-muted, #9B7A5C)' }}>
+          {extractExcerpt(product.description)}
+        </p>
         <div className="flex items-center justify-between">
           <span className="text-base font-bold" style={{ color: 'var(--color-tan, #8A6240)', fontFamily: "'Cormorant Garamond', serif" }}>
             KSh {product.price.toLocaleString()}
@@ -205,6 +214,7 @@ const RelatedCard: React.FC<{ product: Product }> = ({ product }) => {
 
 // ─── Main Product Detail Page ─────────────────────────────────────────────────
 export default function ProductPage() {
+  const { success, error } = useToast();
   const params = useParams();
   const router = useRouter();
   const slug = params?.slug as string;
@@ -302,7 +312,8 @@ export default function ProductPage() {
       JSON.stringify(i.selectedVariants) === JSON.stringify(selectedVariants)
     );
     if (existIdx >= 0) {
-      newCart[existIdx] = { ...newCart[existIdx], quantity: newCart[existIdx].quantity + quantity };
+      const existing = newCart[existIdx];
+      if (existing) newCart[existIdx] = { ...existing, quantity: existing.quantity + quantity };
     } else {
       newCart.push({ product, quantity, selectedVariants, totalPrice: product.price });
     }
@@ -345,7 +356,8 @@ export default function ProductPage() {
       JSON.stringify(i.selectedVariants) === JSON.stringify(selectedVariants)
     );
     if (existIdx >= 0) {
-      newCart[existIdx] = { ...newCart[existIdx], quantity: newCart[existIdx].quantity + quantity };
+      const existing = newCart[existIdx];
+      if (existing) newCart[existIdx] = { ...existing, quantity: existing.quantity + quantity };
     } else {
       newCart.push({ product, quantity, selectedVariants, totalPrice: product.price });
     }
@@ -357,7 +369,7 @@ export default function ProductPage() {
   const handlePayNow = async () => {
     if (!product || !checkoutInfo.name || !checkoutInfo.email || !checkoutInfo.phone) return;
     if (checkoutInfo.phone.replace(/\D/g, '').length < 9) {
-      alert('Please enter a valid M-Pesa phone number.');
+      error('Please enter a valid M-Pesa phone number.');
       return;
     }
 
@@ -384,14 +396,14 @@ export default function ProductPage() {
       });
       const pushData = await pushRes.json();
       if (!pushRes.ok || !pushData.success) {
-        alert('Failed to initiate payment: ' + (pushData.message || 'Unknown error'));
+        error('Failed to initiate payment: ' + (pushData.message || 'Unknown error'));
         setIsProcessing(false);
         setPaymentStatusMsg('');
         return;
       }
 
       if (pushData.promptSuccess === false) {
-        alert(pushData.message || 'Could not send STK prompt. Please pay manually and paste your M-Pesa message.');
+        error(pushData.message || 'Could not send STK prompt. Please pay manually and paste your M-Pesa message.');
       }
 
       setLastOrderRef(pushData.reference);
@@ -399,7 +411,7 @@ export default function ProductPage() {
       setIsProcessing(false);
       setPaymentStatusMsg('');
     } catch {
-      alert('Payment processing error');
+      error('Payment processing error');
       setIsProcessing(false);
       setPaymentStatusMsg('');
     }
@@ -421,15 +433,15 @@ export default function ProductPage() {
       });
       const data = await res.json();
       if (data.success) {
-        alert(`Payment successful! Order Number: ${data.orderNumber}`);
+        success(`Payment successful! Order Number: ${data.orderNumber}`);
         setShowBuyNow(false);
         setCheckoutStep('init');
         setMpesaMessage('');
       } else {
-        alert('Failed to confirm payment: ' + data.message);
+        error('Failed to confirm payment: ' + data.message);
       }
     } catch (err) {
-      alert('Error confirming payment.');
+      error('Error confirming payment.');
     }
     setIsProcessing(false);
     setPaymentStatusMsg('');
@@ -599,9 +611,11 @@ export default function ProductPage() {
             </div>
 
             {/* Description */}
-            <p className="text-base leading-relaxed" style={{ color: 'var(--color-muted, #9B7A5C)', lineHeight: 1.8 }}>
-              {product.description}
-            </p>
+            <div 
+              className="text-base leading-relaxed prose-sm md:prose-base prose-product" 
+              style={{ color: 'var(--color-muted, #9B7A5C)', lineHeight: 1.8 }}
+              dangerouslySetInnerHTML={{ __html: product.description }}
+            />
 
             {/* Variants */}
             {product.variants && product.variants.length > 0 && (
@@ -769,6 +783,26 @@ export default function ProductPage() {
           </div>
         </div>
       ) : null}
+      <style>{`
+        .prose-product {
+          max-width: none;
+        }
+        .prose-product p { margin-bottom: 1.25rem; }
+        .prose-product p:last-child { margin-bottom: 0; }
+        .prose-product ul, .prose-product ol { 
+          margin: 1rem 0; 
+          padding-left: 1.5rem; 
+        }
+        .prose-product ul { list-style-type: disc; }
+        .prose-product ol { list-style-type: decimal; }
+        .prose-product li { margin-bottom: 0.5rem; }
+        .prose-product strong { color: var(--color-dark, #66371B); font-weight: 700; }
+        .prose-product h1, .prose-product h2, .prose-product h3 { 
+          color: var(--color-dark, #66371B); 
+          margin: 1.5rem 0 0.75rem; 
+          font-weight: 700;
+        }
+      `}</style>
     </div>
   );
 }

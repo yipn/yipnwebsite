@@ -294,7 +294,31 @@ function MobileMenu({
 const Navbar = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [announcement, setAnnouncement] = useState<{
+    enabled: boolean;
+    text: string;
+    linkText: string;
+    linkUrl: string;
+    showCountdown: boolean;
+    targetDate: string;
+  } | null>(null);
   const pathname = usePathname();
+
+  // Fetch settings
+  useEffect(() => {
+    async function fetchSettings() {
+      try {
+        const res = await fetch('/api/admin/settings?key=home');
+        const json = await res.json();
+        if (json.data?.announcement) {
+          setAnnouncement(json.data.announcement);
+        }
+      } catch (err) {
+        console.error('Failed to fetch navbar settings:', err);
+      }
+    }
+    fetchSettings();
+  }, []);
 
   // Scroll shadow
   useEffect(() => {
@@ -323,6 +347,37 @@ const Navbar = () => {
         @keyframes fadeIn  { from { opacity: 0; } to { opacity: 1; } }
         @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
       `}</style>
+
+      {/* ── Announcement Bar ── */}
+      {announcement?.enabled && (
+        <div
+          className="py-2.5 px-4 text-center text-[11px] sm:text-xs font-medium tracking-wide animate-in fade-in slide-in-from-top duration-700"
+          style={{
+            backgroundColor: 'var(--color-dark, #66371B)',
+            color: 'var(--color-cream, #F7F1E1)',
+          }}
+        >
+          {announcement.text}{' '}
+          {announcement.showCountdown && announcement.targetDate && (
+            <>
+              Starts in <CountdownTimer targetDate={announcement.targetDate} />.{' '}
+            </>
+          )}
+          {announcement.linkUrl && (
+            <a
+              href={announcement.linkUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold border-b border-transparent hover:border-current transition-all duration-200 inline-flex items-center gap-1 ml-1"
+            >
+              {announcement.linkText || 'Learn more'}
+              <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+              </svg>
+            </a>
+          )}
+        </div>
+      )}
 
       {/* ── Main Navbar (plain <nav>, NO motion wrapper) ── */}
       <nav

@@ -9,7 +9,7 @@ export async function POST(req: NextRequest) {
   if (!admin) return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
   
   try {
-    const { subject, content } = await req.json();
+    const { subject, content, attachments } = await req.json();
 
     if (!subject || !content) {
       return NextResponse.json({ error: 'Subject and content are required.' }, { status: 400 });
@@ -18,7 +18,6 @@ export async function POST(req: NextRequest) {
     const adminDb = getAdminDb();
     
     // Fetch active subscribers
-    // Robust query: If status is 'active' OR if status field is missing (for older records)
     const snapshot = await adminDb.collection('subscribers').get();
     
     const activeSubscribers = snapshot.docs
@@ -31,16 +30,12 @@ export async function POST(req: NextRequest) {
 
     const recipientEmails = activeSubscribers.map(s => s.email).filter(Boolean);
     
-    console.log(`[Newsletter] Found ${recipientEmails.length} recipients out of ${snapshot.size} total records.`);
-    
-    // In a production app with many subscribers, you'd use a queue or background job.
-    // For now, we'll send them one by one.
     let successCount = 0;
     let failCount = 0;
 
     for (const email of recipientEmails) {
       try {
-        await sendNewsletterEmail({ to: email, subject, content });
+        await sendNewsletterEmail({ to: email, subject, content, attachments });
         successCount++;
       } catch (err) {
         console.error(`Failed to send newsletter to ${email}:`, err);
@@ -52,6 +47,7 @@ export async function POST(req: NextRequest) {
     await adminDb.collection('newsletter_history').add({
       subject,
       content,
+      attachments: attachments || [],
       recipientCount: successCount,
       sentAt: FieldValue.serverTimestamp(),
       failCount

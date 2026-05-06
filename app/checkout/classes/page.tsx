@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ArrowLeft, Check, Loader2, ShieldCheck, MapPin, User, Mail, Phone, CreditCard, Download } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { clientDb } from '@/lib/firebase/firestore';
+import { useToast } from '@/components/ui/Toast';
 
 interface PricingPlan {
   id: string;
@@ -16,6 +17,7 @@ interface PricingPlan {
 }
 
 function ClassesCheckoutContent() {
+  const { success, error } = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
   const planId = searchParams.get('planId');
@@ -94,7 +96,7 @@ function ClassesCheckoutContent() {
             setCheckoutStep('success');
             unsub();
           } else if (status === 'failed') {
-            alert('Payment failed. Please try again.');
+            error('Payment failed. Please try again.');
             setCheckoutStep('init');
             unsub();
           }
@@ -102,7 +104,7 @@ function ClassesCheckoutContent() {
       });
 
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Payment error');
+      error(err instanceof Error ? err.message : 'Payment error');
       setIsProcessing(false);
     }
   };
@@ -116,10 +118,10 @@ function ClassesCheckoutContent() {
       if (data.success && data.status === 'success') {
         setCheckoutStep('success');
       } else if (data.status === 'failed') {
-        alert('Payment failed. Please try again.');
+        error('Payment failed. Please try again.');
         setCheckoutStep('init');
       } else {
-        alert('Payment still pending. If you have entered your PIN, please wait a few more seconds.');
+        error('Payment still pending. If you have entered your PIN, please wait a few more seconds.');
       }
     } catch (err) {
       console.error('Verify error:', err);

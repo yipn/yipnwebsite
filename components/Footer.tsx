@@ -5,53 +5,53 @@ import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { FaCheckCircle, FaWhatsapp } from 'react-icons/fa';
-import { 
-  WHATSAPP_COMMUNITY_URL, 
-  CONTACT_EMAIL, 
-  PARTNERSHIP_EMAIL 
+import {
+  WHATSAPP_COMMUNITY_URL,
+  CONTACT_EMAIL,
+  PARTNERSHIP_EMAIL
 } from '@/lib/constants';
 
 // ─── CSS variable fallbacks (guarantees colours on LAN / 192.168.x.x) ────────
 const C = {
-  dark:       'var(--color-dark,        #66371B)',
-  cream:      'var(--color-cream,       #F7F1E1)',
-  tan:        'var(--color-tan,         #8A6240)',
-  pale:       'var(--color-pale,        #E8DCC8)',
-  muted:      'var(--color-muted,       #9B7A5C)',
+  dark: 'var(--color-dark,        #66371B)',
+  cream: 'var(--color-cream,       #F7F1E1)',
+  tan: 'var(--color-tan,         #8A6240)',
+  pale: 'var(--color-pale,        #E8DCC8)',
+  muted: 'var(--color-muted,       #9B7A5C)',
   lightCream: 'var(--color-light-cream, #F0E8D8)',
 } as const;
 
 // Convenience rgba helpers
 const creamAlpha = (a: number) => `rgba(247,241,225,${a})`;
-const darkAlpha  = (a: number) => `rgba(102,55,27,${a})`;
+const darkAlpha = (a: number) => `rgba(102,55,27,${a})`;
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 const FOOTER_LINKS = [
   {
     heading: 'Explore',
     links: [
-      { href: '/events',    label: 'Events & Tickets' },
-      { href: '/shop',      label: 'Merchandise' },
-      { href: '/gallery',   label: 'Gallery' },
+      { href: '/events', label: 'Events & Tickets' },
+      { href: '/shop', label: 'Merchandise' },
+      { href: '/gallery', label: 'Gallery' },
       { href: WHATSAPP_COMMUNITY_URL, label: 'Community', external: true },
     ],
   },
   {
     heading: 'Wellness',
     links: [
-      { href: '/blog',         label: 'Wellness Tips' },
-      { href: '/meditations',  label: 'Meditations' },
+      { href: '/blog', label: 'Wellness Tips' },
+      { href: '/meditations', label: 'Meditations' },
       { href: '/testimonials', label: 'Testimonials' },
-      { href: '/about',        label: 'Our Mission' },
+      { href: '/about', label: 'Our Mission' },
     ],
   },
   {
     heading: 'Company',
     links: [
-      { href: '/about',       label: 'About Us' },
+      { href: '/about', label: 'About Us' },
       { href: '/instructors', label: 'Instructors' },
-      { href: '/contact',     label: 'Contact' },
-      { href: '/faq',         label: 'FAQ' },
+      { href: '/contact', label: 'Contact' },
+      { href: '/faq', label: 'FAQ' },
     ],
   },
 ];
@@ -71,7 +71,7 @@ const SOCIALS = [
     href: 'https://www.pinterest.com/yogaintheparknairobi/?invite_code=64bedc3988444f9baa03fe20c7',
     icon: (
       <svg viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4">
-        <path d="M12.017 0C5.396 0 .029 5.367.029 11.987c0 5.079 3.158 9.417 7.618 11.162-.105-.949-.199-2.403.041-3.439.219-.937 1.406-5.965 1.406-5.965s-.359-.719-.359-1.782c0-1.668.967-2.914 2.171-2.914 1.023 0 1.518.769 1.518 1.69 0 1.029-.655 2.568-.994 3.995-.283 1.194.599 2.169 1.777 2.169 2.133 0 3.772-2.249 3.772-5.495 0-2.873-2.064-4.882-5.012-4.882-3.414 0-5.418 2.561-5.418 5.207 0 1.031.397 2.138.893 2.738.098.119.112.224.083.345l-.333 1.36c-.053.22-.174.267-.402.161-1.499-.698-2.436-2.889-2.436-4.649 0-3.785 2.75-7.262 7.929-7.262 4.163 0 7.398 2.967 7.398 6.931 0 4.136-2.607 7.464-6.227 7.464-1.216 0-2.359-.631-2.75-1.378l-.748 2.853c-.271 1.043-1.002 2.35-1.492 3.146 1.124.347 2.317.535 3.554.535 6.607 0 11.985-5.365 11.985-11.987C24.02 5.367 18.624 0 12.017 0z"/>
+        <path d="M12.017 0C5.396 0 .029 5.367.029 11.987c0 5.079 3.158 9.417 7.618 11.162-.105-.949-.199-2.403.041-3.439.219-.937 1.406-5.965 1.406-5.965s-.359-.719-.359-1.782c0-1.668.967-2.914 2.171-2.914 1.023 0 1.518.769 1.518 1.69 0 1.029-.655 2.568-.994 3.995-.283 1.194.599 2.169 1.777 2.169 2.133 0 3.772-2.249 3.772-5.495 0-2.873-2.064-4.882-5.012-4.882-3.414 0-5.418 2.561-5.418 5.207 0 1.031.397 2.138.893 2.738.098.119.112.224.083.345l-.333 1.36c-.053.22-.174.267-.402.161-1.499-.698-2.436-2.889-2.436-4.649 0-3.785 2.75-7.262 7.929-7.262 4.163 0 7.398 2.967 7.398 6.931 0 4.136-2.607 7.464-6.227 7.464-1.216 0-2.359-.631-2.75-1.378l-.748 2.853c-.271 1.043-1.002 2.35-1.492 3.146 1.124.347 2.317.535 3.554.535 6.607 0 11.985-5.365 11.985-11.987C24.02 5.367 18.624 0 12.017 0z" />
       </svg>
     ),
   },
@@ -79,8 +79,8 @@ const SOCIALS = [
     label: 'Threads',
     href: 'https://www.threads.net/@yogaintheparknairobi',
     icon: (
-      <svg viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4">
-        <path d="M14.953 10.648c-.012-.013-.024-.025-.036-.037a4.912 4.912 0 0 0-3.417-1.411c-1.325 0-2.48.514-3.328 1.48s-1.272 2.317-1.272 3.84c0 1.524.424 2.875 1.272 3.84s2.003 1.48 3.328 1.48c1.325 0 2.479-.514 3.327-1.48s1.272-2.316 1.272-3.84c0-.783-.112-1.503-.311-2.146-.19-.619-.481-1.166-.865-1.726zm-3.417 8.161c-1.892 0-2.903-1.377-2.903-3.001 0-1.625 1.011-3.002 2.903-3.002s2.903 1.377 2.903 3.002-1.011 3.001-2.903 3.001zm6.273-4.2c.074.37.111.756.111 1.151 0 2.384-.712 4.152-2.137 5.305s-3.52 1.73-6.287 1.73c-2.768 0-4.862-.577-6.287-1.73s-2.137-2.921-2.137-5.305c0-2.384.712-4.152 2.137-5.305s3.519-1.73 6.287-1.73c1.384 0 2.61.144 3.678.432 1.068.288 1.936.726 2.604 1.314.668.588 1.129 1.332 1.383 2.232l-1.931.543c-.15-.658-.456-1.189-.918-1.593s-1.119-.711-1.972-.921-1.986-.316-2.844-.316c-2.181 0-3.816.44-4.853 1.319s-1.455 2.162-1.455 3.877c0 1.714.418 2.998 1.455 3.877s2.672 1.319 4.853 1.319c2.181 0 3.816-.44 4.853-1.319s1.455-2.163 1.455-3.877c0-.28-.024-.555-.072-.823l1.898-.559z"/>
+      <svg viewBox="0 0 878 1000" fill="currentColor" className="w-4 h-4">
+        <path d="M446.7,1000h-0.3c-149.2-1-263.9-50.2-341-146.2C36.9,768.3,1.5,649.4,0.3,500.4v-0.7c1.2-149.1,36.6-267.9,105.2-353.4C182.5,50.2,297.3,1,446.4,0h0.3h0.3c114.4,0.8,210.1,30.2,284.4,87.4c69.9,53.8,119.1,130.4,146.2,227.8l-85,23.7c-46-165-162.4-249.3-346-250.6c-121.2,0.9-212.9,39-272.5,113.2C118.4,271,89.6,371.4,88.5,500c1.1,128.6,29.9,229,85.7,298.5c59.6,74.3,151.3,112.4,272.5,113.2c109.3-0.8,181.6-26.3,241.7-85.2c68.6-67.2,67.4-149.7,45.4-199.9c-12.9-29.6-36.4-54.2-68.1-72.9c-8,56.3-25.9,101.9-53.5,136.3c-36.9,45.9-89.2,71-155.4,74.6c-50.1,2.7-98.4-9.1-135.8-33.4c-44.3-28.7-70.2-72.5-73-123.5c-2.7-49.6,17-95.2,55.4-128.4c36.7-31.7,88.3-50.3,149.3-53.8c44.9-2.5,87-0.5,125.8,5.9c-5.2-30.9-15.6-55.5-31.2-73.2c-21.4-24.4-54.5-36.8-98.3-37.1c-0.4,0-0.8,0-1.2,0c-35.2,0-83,9.7-113.4,55L261.2,327c40.8-60.6,107-94,186.6-94c0.6,0,1.2,0,1.8,0c133.1,0.8,212.4,82.3,220.3,224.5c4.5,1.9,9,3.9,13.4,5.9c62.1,29.2,107.5,73.4,131.4,127.9c33.2,75.9,36.3,199.6-64.5,298.3C673.1,965,579.6,999.1,447,1000L446.7,1000L446.7,1000z M488.5,512.9c-10.1,0-20.3,0.3-30.8,0.9c-76.5,4.3-124.2,39.4-121.5,89.3c2.8,52.3,60.5,76.6,116,73.6c51-2.7,117.4-22.6,128.6-154.6C552.6,516,521.7,512.9,488.5,512.9z" />
       </svg>
     ),
   },
@@ -100,22 +100,22 @@ function Newsletter() {
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !email.includes('@')) return;
-    
+
     setStatus('loading');
     setMessage('');
 
     try {
-      const res = await fetch('/api/newsletter/subscribe', {
+      const res = await fetch('/api/course/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
       });
       const data = await res.json();
 
-      if (!res.ok) throw new Error(data.message || 'Something went wrong');
+      if (!res.ok) throw new Error(data.error || data.message || 'Something went wrong');
 
       setStatus('success');
-      setMessage(data.message);
+      setMessage(data.message || 'Day 1 is in your inbox! ✨');
       setEmail('');
     } catch (err: any) {
       setStatus('error');
@@ -161,7 +161,7 @@ function Newsletter() {
             onChange={(e) => setEmail(e.target.value)}
             disabled={status === 'loading'}
             placeholder="your@email.com"
-            className="w-full sm:flex-1 md:w-56 px-4 py-2.5 rounded-xl text-sm outline-none transition-all"
+            className="w-full sm:flex-1 md:w-64 px-6 py-3 rounded-full text-sm outline-none transition-all shadow-inner"
             style={{
               backgroundColor: darkAlpha(0.06),
               border: `1px solid ${status === 'error' ? 'rgba(239, 68, 68, 0.4)' : darkAlpha(0.08)}`,
@@ -173,11 +173,11 @@ function Newsletter() {
           <button
             type="submit"
             disabled={status === 'loading'}
-            className="w-full sm:w-auto flex-shrink-0 px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2"
-            style={{ 
-              backgroundColor: C.dark, 
+            className="w-full sm:w-auto px-8 py-3 rounded-full text-sm font-bold transition-all shadow-md hover:shadow-lg active:scale-95 flex items-center justify-center"
+            style={{
+              backgroundColor: C.dark,
               color: C.cream,
-              opacity: status === 'loading' ? 0.8 : 1 
+              opacity: status === 'loading' ? 0.8 : 1
             }}
             onMouseEnter={(e) => {
               if (status !== 'loading') e.currentTarget.style.backgroundColor = C.tan;
@@ -385,7 +385,7 @@ export default function Footer() {
             <div className="flex items-center gap-5">
               {[
                 { href: '/privacy', label: 'Privacy Policy' },
-                { href: '/terms',   label: 'Terms of Use' },
+                { href: '/terms', label: 'Terms of Use' },
                 { href: '/cookies', label: 'Cookies' },
               ].map((link) => (
                 <Link

@@ -199,7 +199,7 @@ export default function BlogPage() {
                   placeholder="Search blog posts..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--color-pale)] bg-white py-2 pl-10 pr-4 text-sm text-[var(--color-dark)] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[var(--color-tan)]"
+                  className="input-premium w-full pl-10 pr-4 text-sm text-[var(--color-dark)]"
                 />
               </div>
             </div>
@@ -207,7 +207,7 @@ export default function BlogPage() {
               <select
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
-                className="w-full rounded-lg border border-[var(--color-pale)] bg-white px-3 py-2 text-sm text-[var(--color-dark)] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[var(--color-tan)]"
+                className="input-premium w-full px-3 py-2 text-sm text-[var(--color-dark)]"
                 aria-label="Filter by category"
               >
                 <option value="all">All Categories</option>
@@ -222,7 +222,7 @@ export default function BlogPage() {
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="flex-1 rounded-lg border border-[var(--color-pale)] bg-white px-3 py-2 text-sm text-[var(--color-dark)] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[var(--color-tan)]"
+                className="input-premium flex-1 px-3 py-2 text-sm text-[var(--color-dark)]"
                 aria-label="Sort by"
               >
                 <option value="date">Date</option>
@@ -231,7 +231,7 @@ export default function BlogPage() {
               </select>
               <button
                 onClick={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
-                className="rounded-lg border border-[var(--color-pale)] px-3 py-2 transition-colors hover:bg-[var(--color-light-cream)]"
+                className="rounded-full border border-[var(--color-pale)] bg-white px-3 py-2 transition-colors hover:bg-[var(--color-light-cream)]"
                 title={sortOrder === 'asc' ? 'Sort Descending' : 'Sort Ascending'}
                 type="button"
               >
@@ -265,7 +265,7 @@ export default function BlogPage() {
               {filteredPosts.map((post) => (
                 <article
                   key={post.id}
-                  className="rounded-2xl border border-[var(--color-pale)] bg-white p-6 shadow-[0_16px_36px_rgba(102,55,27,0.08)] transition hover:scale-[1.02]"
+                  className="rounded-3xl border border-[var(--color-pale)] bg-white p-6 shadow-[0_16px_36px_rgba(102,55,27,0.08)] transition hover:scale-[1.02]"
                 >
                   {post.imageUrl ? (
                     <div className="relative mb-4 h-36 overflow-hidden rounded-lg bg-[var(--color-light-cream)]">
@@ -292,7 +292,7 @@ export default function BlogPage() {
                   </div>
                   <Link
                     href={`/blog/${post.slug}`}
-                    className="block w-full rounded border border-[var(--color-tan)] px-4 py-2 font-semibold text-[var(--color-tan)] transition hover:bg-[var(--color-tan)] hover:text-white"
+                    className="btn-premium btn-premium-secondary w-full py-2.5 text-xs"
                   >
                     Read More →
                   </Link>

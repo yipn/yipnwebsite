@@ -16,7 +16,7 @@ import {
 import { 
   WHATSAPP_COMMUNITY_URL, 
   CONTACT_EMAIL, 
-  PARTNERSHIP_EMAIL 
+  PARTNERSHIP_EMAIL
 } from '@/lib/constants';
 import { normalizeImageUrl } from '@/lib/media';
 
@@ -107,7 +107,7 @@ export default function ContactPage() {
               <a 
                 href={WHATSAPP_COMMUNITY_URL} 
                 target="_blank"
-                className="group p-6 rounded-[2rem] bg-white border border-[var(--color-pale)] hover:border-[var(--color-tan)] transition-all flex flex-col items-start gap-3"
+                className="group p-6 rounded-3xl bg-white border border-[var(--color-pale)] hover:border-[var(--color-tan)] transition-all flex flex-col items-start gap-3"
               >
                 <div className="w-10 h-10 rounded-2xl bg-[var(--color-cream)] flex items-center justify-center text-[var(--color-tan)] group-hover:bg-[var(--color-tan)] group-hover:text-white transition-colors">
                   <FaWhatsapp size={20} />
@@ -133,7 +133,7 @@ export default function ContactPage() {
 
               <a 
                 href={`mailto:${PARTNERSHIP_EMAIL}`}
-                className="group p-6 rounded-[2rem] bg-white border border-[var(--color-pale)] hover:border-[var(--color-tan)] transition-all flex flex-col items-start gap-3 shadow-[0_15px_30px_rgba(138,98,64,0.06)]"
+                className="group p-6 rounded-3xl bg-white border border-[var(--color-pale)] hover:border-[var(--color-tan)] transition-all flex flex-col items-start gap-3 shadow-[0_15px_30px_rgba(138,98,64,0.06)]"
               >
                 <div className="w-10 h-10 rounded-2xl bg-[var(--color-tan)] flex items-center justify-center text-white">
                   <FaUsers size={18} />
@@ -153,7 +153,7 @@ export default function ContactPage() {
               </div>
               <p className="text-[var(--color-muted)]">Karen Village, Ngong Road. A creative haven where we host our weekly Saturday sessions.</p>
               
-              <div className="rounded-[2rem] overflow-hidden border border-[var(--color-pale)] aspect-video shadow-sm relative grayscale hover:grayscale-0 transition-all duration-700">
+              <div className="rounded-3xl overflow-hidden border border-[var(--color-pale)] aspect-video shadow-sm relative transition-all duration-700">
                 <iframe 
                   src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3988.7656114840827!2d36.67839027593259!3d-1.32953593563914!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x182f1cbc37d4ad6f%3A0x791cb7d233a2fc82!2sKaren%20Village!5e0!3m2!1sen!2ske!4v1713000000000!5m2!1sen!2ske" 
                   width="100%" 
@@ -166,7 +166,7 @@ export default function ContactPage() {
             </div>
 
             {/* Human Element Image */}
-            <div className="relative rounded-[3rem] overflow-hidden group shadow-2xl">
+            <div className="relative rounded-[2.5rem] overflow-hidden group shadow-2xl">
               <div className="absolute inset-0 bg-black/5 group-hover:bg-transparent transition-all duration-700 z-10" />
               <Image 
                 src={normalizeImageUrl(homeData?.contact?.studioImageUrl || "/images/contact-studio.jpg")} 
@@ -181,7 +181,7 @@ export default function ContactPage() {
           {/* ── Right Column: Form & Self Service ── */}
           <div className="sticky top-32 space-y-12">
             
-            <div className="bg-white p-12 rounded-[3.5rem] border border-[var(--color-pale)] shadow-[0_30px_60px_rgba(102,55,27,0.06)] relative overflow-hidden">
+            <div className="bg-white p-12 rounded-[2.5rem] border border-[var(--color-pale)] shadow-[0_30px_60px_rgba(102,55,27,0.06)] relative overflow-hidden">
                {/* Decorative Gradient */}
                <div className="absolute -top-24 -right-24 w-64 h-64 bg-[var(--color-cream)] rounded-full blur-3xl opacity-50" />
                
@@ -257,9 +257,9 @@ export default function ContactPage() {
                     </div>
                   </div>
 
-                  <button 
+                    <button 
                     disabled={status === 'loading'}
-                    className="w-full py-5 rounded-2xl bg-[var(--color-dark)] hover:bg-[var(--color-tan)] text-white font-bold text-lg transition-all shadow-xl hover:shadow-2xl active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-3"
+                    className="w-full py-5 rounded-full bg-[var(--color-dark)] hover:bg-[var(--color-tan)] text-white font-bold text-lg transition-all shadow-xl hover:shadow-2xl active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-3"
                   >
                     {status === 'loading' ? <FaSpinner className="animate-spin" /> : 'Send Message'}
                   </button>
@@ -304,7 +304,7 @@ export default function ContactPage() {
 function SuccessState() {
   return (
     <div className="min-h-screen bg-[var(--color-cream)] flex items-center justify-center px-6">
-      <div className="max-w-xl w-full bg-white p-12 md:p-20 rounded-[4rem] text-center shadow-2xl border border-[var(--color-pale)]">
+      <div className="max-w-xl w-full bg-white p-12 md:p-20 rounded-[3rem] text-center shadow-2xl border border-[var(--color-pale)]">
         <div className="w-24 h-24 rounded-full bg-green-50 text-green-600 flex items-center justify-center mx-auto mb-10 shadow-inner">
           <FaCheckCircle size={48} />
         </div>
@@ -316,14 +316,14 @@ function SuccessState() {
         <div className="space-y-6">
           <Link 
             href="/"
-            className="block w-full py-5 rounded-3xl border-2 border-[var(--color-dark)] text-[var(--color-dark)] font-bold hover:bg-[var(--color-dark)] hover:text-white transition-all"
+            className="block w-full py-5 rounded-full border-2 border-[var(--color-dark)] text-[var(--color-dark)] font-bold hover:bg-[var(--color-dark)] hover:text-white transition-all"
           >
             Back to Home
           </Link>
           <a 
             href={WHATSAPP_COMMUNITY_URL} 
             target="_blank"
-            className="flex items-center justify-center gap-3 w-full py-5 rounded-3xl bg-[var(--color-tan)] text-white font-bold hover:opacity-90 transition-all shadow-lg"
+            className="flex items-center justify-center gap-3 w-full py-5 rounded-full bg-[var(--color-tan)] text-white font-bold hover:opacity-90 transition-all shadow-lg"
           >
             Join our WhatsApp Community <FaArrowRight />
           </a>

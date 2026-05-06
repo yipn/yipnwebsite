@@ -109,7 +109,9 @@ export default function GalleryEditionClient({
 
       for (let i = 0; i < images.length; i++) {
         try {
-          const res = await fetch(normalizeImageUrl(images[i].url), { mode: 'cors' });
+          const img = images[i];
+          if (!img) continue;
+          const res = await fetch(normalizeImageUrl(img.url), { mode: 'cors' });
           const blob = await res.blob();
           folder.file(`photo_${String(i + 1).padStart(3, '0')}.jpg`, blob);
         } catch {
@@ -767,16 +769,24 @@ export default function GalleryEditionClient({
 
           {/* Image */}
           <div className="yipn-lightbox-inner">
-            <img
-              key={lightboxIndex}
-              src={normalizeImageUrl(images[lightboxIndex].url)}
-              alt={images[lightboxIndex].caption || `Photo ${lightboxIndex + 1}`}
-              className="yipn-lightbox-img"
-              draggable={false}
-            />
-            {images[lightboxIndex].caption && (
-              <p className="yipn-lightbox-caption">{images[lightboxIndex].caption}</p>
-            )}
+            {(() => {
+              const currentImg = images[lightboxIndex];
+              if (!currentImg) return null;
+              return (
+                <>
+                  <img
+                    key={lightboxIndex}
+                    src={normalizeImageUrl(currentImg.url)}
+                    alt={currentImg.caption || `Photo ${lightboxIndex + 1}`}
+                    className="yipn-lightbox-img"
+                    draggable={false}
+                  />
+                  {currentImg.caption && (
+                    <p className="yipn-lightbox-caption">{currentImg.caption}</p>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           {/* Next */}

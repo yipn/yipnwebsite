@@ -12,6 +12,7 @@ export const SOCIAL_LINKS = {
   instagram: "https://instagram.com/yogaintheparknairobi",
   facebook: "https://facebook.com/yogaintheparknairobi",
   twitter: "https://twitter.com/yipnairobi",
+  threads: "https://www.threads.net/@yogaintheparknairobi",
 };
 
 export const STUDIO_LOCATION = {

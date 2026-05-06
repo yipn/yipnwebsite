@@ -99,7 +99,7 @@ export default function ShopPage() {
 
   /* ── Filtered + searched products ───────────────────────── */
   const filtered = useMemo(() => {
-    const bracket = PRICE_BRACKETS[priceBracketIdx];
+    const bracket = PRICE_BRACKETS[priceBracketIdx] ?? PRICE_BRACKETS[0]!;
     return products.filter((p) => {
       const matchCat = category === 'All' || p.category === category;
       const matchPrice = p.price >= bracket.min && p.price <= bracket.max;
@@ -218,7 +218,7 @@ export default function ShopPage() {
           align-items: center;
           gap: 0.75rem;
           background: #ffffff;
-          border-radius: 16px;
+          border-radius: var(--radius-lg);
           border: 1px solid #e8dcc8;
           box-shadow: 0 4px 24px rgba(66, 30, 10, 0.09);
           padding: 0.75rem 1rem;
@@ -240,8 +240,8 @@ export default function ShopPage() {
           min-width: 160px;
           background: #fdf8f3;
           border: 1.5px solid #e8dcc8;
-          border-radius: 10px;
-          padding: 0.5rem 0.875rem;
+          border-radius: var(--radius-full);
+          padding: 0.5rem 1.25rem;
           transition: border-color 0.2s;
         }
         .shop-search:focus-within { border-color: #8a6240; }
@@ -266,8 +266,8 @@ export default function ShopPage() {
           appearance: none;
           background: #fdf8f3 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a6240' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat right 0.625rem center;
           border: 1.5px solid #e8dcc8;
-          border-radius: 10px;
-          padding: 0.5rem 2rem 0.5rem 0.875rem;
+          border-radius: var(--radius-full);
+          padding: 0.5rem 2.25rem 0.5rem 1.25rem;
           font-size: 0.8125rem;
           color: #3d1f0d;
           font-weight: 600;
@@ -287,7 +287,7 @@ export default function ShopPage() {
           background: #66371b;
           color: #fff;
           border: none;
-          border-radius: 10px;
+          border-radius: var(--radius-full);
           font-size: 0.8125rem;
           font-weight: 700;
           cursor: pointer;
@@ -315,7 +315,7 @@ export default function ShopPage() {
         /* ── Product Grid ─────────────────────────────────── */
         .shop-product-card {
           position: relative;
-          border-radius: 14px;
+          border-radius: var(--radius-lg);
           overflow: hidden;
           background: #ffffff;
           border: 1px solid #f0e6d8;
@@ -380,7 +380,7 @@ export default function ShopPage() {
           background: #fff;
           color: #66371b;
           border: none;
-          border-radius: 8px;
+          border-radius: var(--radius-full);
           font-size: 0.8125rem;
           font-weight: 700;
           cursor: pointer;
@@ -465,7 +465,7 @@ export default function ShopPage() {
           min-width: 38px;
           height: 38px;
           padding: 0 0.625rem;
-          border-radius: 9px;
+          border-radius: var(--radius-full);
           border: 1.5px solid #e8dcc8;
           background: #fff;
           color: #66371b;
@@ -573,7 +573,7 @@ export default function ShopPage() {
           background: #66371b;
           color: #fff;
           border: none;
-          border-radius: 12px;
+          border-radius: var(--radius-full);
           font-size: 0.9375rem;
           font-weight: 700;
           cursor: pointer;

@@ -37,6 +37,7 @@ async function getEdition(slug: string): Promise<Edition | null> {
     if (snap.empty) return null;
 
     const doc = snap.docs[0];
+    if (!doc) return null;
     const data = doc.data() as Record<string, unknown>;
 
     const imagesSnap = await adminDb

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { doc, onSnapshot, query, collection, where } from 'firebase/firestore';
 import { clientDb } from '@/lib/firebase/firestore';
+import { useToast } from '@/components/ui/Toast';
 
 type EventType = 'class' | 'workshop' | 'retreat' | 'meditation' | 'festival';
 
@@ -46,6 +47,7 @@ const formatDate = (date: string, endDate?: string) => {
 };
 
 export default function TicketBookingPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { success, error } = useToast();
   const { slug } = use(params);
   const router = useRouter();
 
@@ -59,7 +61,6 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
   const [lastOrderId, setLastOrderId] = useState<string | null>(null);
   const [showVerifyBtn, setShowVerifyBtn] = useState(false);
   const [generatedTickets, setGeneratedTickets] = useState<{ticketId: string, attendeeName: string}[]>([]);
-  const [toastMessage, setToastMessage] = useState('');
 
   // Auto-fetch tickets when on success screen or when transaction confirms
   useEffect(() => {
@@ -91,11 +92,6 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
     })();
   }, [slug]);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(''), 5000);
-  };
-
   const quantity = ticketInfo.attendees.length;
   const currentPrice = event?.prices[ticketInfo.priceTierIdx]?.amount || 0;
   const totalPrice = currentPrice * quantity;
@@ -113,7 +109,8 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
 
   const updateAttendeeName = (index: number, name: string) => {
     const newAttendees = [...ticketInfo.attendees];
-    newAttendees[index].name = name;
+    const attendee = newAttendees[index];
+    if (attendee) attendee.name = name;
     setTicketInfo({ ...ticketInfo, attendees: newAttendees });
   };
 
@@ -130,13 +127,13 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
       if (data.success) {
         setGeneratedTickets(data.tickets);
         setCheckoutStep('success');
-        showToast('Tickets have been sent to your email!');
+        success('Tickets have been sent to your email!');
       } else {
-        alert('Payment confirmed, but ticket generation failed. Please contact support.');
+        error('Payment confirmed, but ticket generation failed. Please contact support.');
         setCheckoutStep('success');
       }
     } catch (err) {
-      alert('Error connecting to ticket service.');
+      error('Error connecting to ticket service.');
     }
   };
 
@@ -151,7 +148,7 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
     }
 
     if (!ticketInfo.phone || ticketInfo.phone.replace(/\D/g, '').length < 9) {
-      alert('Please enter a valid M-Pesa phone number.'); return;
+      error('Please enter a valid M-Pesa phone number.'); return;
     }
 
     setIsProcessing(true);
@@ -181,7 +178,7 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
       const pushData = await pushRes.json();
 
       if (!pushRes.ok || !pushData.success) {
-        alert('Payment failed: ' + (pushData.message || 'Unknown error'));
+        error('Payment failed: ' + (pushData.message || 'Unknown error'));
         setIsProcessing(false);
         return;
       }
@@ -203,7 +200,7 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
             // Trigger generation in background (it may already be running from callback)
             generateTicketsBackend(pushData.reference);
           } else if (status === 'failed') {
-            alert('M-Pesa payment failed or was cancelled. Please try again.');
+            error('M-Pesa payment failed or was cancelled. Please try again.');
             setCheckoutStep('init');
             unsub();
           }
@@ -211,7 +208,7 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
       });
 
     } catch (err) {
-      alert('Network error during checkout.');
+      error('Network error during checkout.');
       setIsProcessing(false);
     }
   };
@@ -226,10 +223,10 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
         setCheckoutStep('success');
         generateTicketsBackend(lastOrderId);
       } else if (data.status === 'failed') {
-        alert('Payment failed. Please try again.');
+        error('Payment failed. Please try again.');
         setCheckoutStep('init');
       } else {
-        alert('Payment still pending. If you have entered your PIN, please wait a few more seconds.');
+        error('Payment still pending. If you have entered your PIN, please wait a few more seconds.');
       }
     } catch (err) {
       console.error('Verify error:', err);
@@ -253,13 +250,6 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
 
   return (
     <div className="min-h-screen bg-[var(--color-cream)] py-12 px-4 sm:px-6 lg:px-8 font-body relative">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-8 left-1/2 -translate-x-1/2 z-50 bg-[var(--color-accent)] text-[var(--color-dark)] px-6 py-3 rounded-full shadow-2xl font-bold text-sm flex items-center gap-2 animate-in fade-in slide-in-from-top-4">
-          <Check size={16} /> {toastMessage}
-        </div>
-      )}
-
       <div className="max-w-6xl mx-auto">
         <div className="flex items-center gap-4 mb-10">
           <button onClick={() => router.back()} className="w-12 h-12 flex items-center justify-center rounded-full bg-white shadow-sm text-[var(--color-dark)] hover:bg-[var(--color-pale)] transition-colors">

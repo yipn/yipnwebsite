@@ -1,9 +1,21 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Save, Image as ImageIcon, Loader2, Upload, Plus, X } from 'lucide-react';
+import { Save, Image as ImageIcon, Loader2, Upload, Bell } from 'lucide-react';
+import { 
+  useAdminToast, 
+  ActionBar, 
+  Card, 
+  FormField, 
+  Button, 
+  ToggleSwitch, 
+  RadioPillGroup 
+} from '@/components/admin/ui';
 import MediaPicker from '@/components/admin/MediaPicker';
 import { normalizeImageUrl } from '@/lib/media';
+import { getSetting, updateSetting } from '@/lib/admin/actions/settings';
+import { registerMedia } from '@/lib/admin/actions/gallery';
+import { useSearchParams } from 'next/navigation';
 
 type SiteContent = {
   hero: { title: string; subtitle: string; imageUrl: string };
@@ -23,10 +35,28 @@ type SiteContent = {
     heroUrl: string;
     studioHeroUrl: string;
   };
+  announcement?: {
+    enabled: boolean;
+    text: string;
+    linkText: string;
+    linkUrl: string;
+    showCountdown: boolean;
+    targetDate: string;
+  };
 };
 
+const TAB_OPTIONS = [
+  { label: 'Home Page', value: 'home' },
+  { label: 'Classes Page', value: 'classes' },
+  { label: 'Announcement Bar', value: 'announcement' }
+];
+
 export default function AdminMediaPage() {
-  const [activeTab, setActiveTab] = useState<'home' | 'classes' | 'upload'>('home');
+  const { showToast } = useAdminToast();
+  const searchParams = useSearchParams();
+  const initialTab = searchParams.get('tab') || 'home';
+  const [activeTab, setActiveTab] = useState<'home' | 'classes' | 'announcement'>(initialTab as any);
+  
   const [data, setData] = useState<SiteContent>({
     hero: { title: 'Find Your Flow', subtitle: 'Transformative yoga, meditation, and wellness experiences...', imageUrl: '' },
     bento: {
@@ -45,26 +75,32 @@ export default function AdminMediaPage() {
       heroUrl: '',
       studioHeroUrl: '',
     },
+    announcement: {
+      enabled: false,
+      text: 'Join us for our next edition!',
+      linkText: 'Buy tickets',
+      linkUrl: '',
+      showCountdown: false,
+      targetDate: '',
+    },
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [pickerConfig, setPickerConfig] = useState<{ open: boolean; target: string } | null>(null);
 
-  // Upload state
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     async function load() {
       try {
-        const res = await fetch('/api/admin/settings?key=home');
-        const json = await res.json();
-        if (json.data) {
-          // Merge with defaults to ensure classes field exists
+        const result = await getSetting('home') as SiteContent | null;
+        if (result) {
           setData(prev => ({
             ...prev,
-            ...json.data,
-            classes: json.data.classes || prev.classes
+            ...result,
+            classes: result.classes || prev.classes,
+            announcement: result.announcement || prev.announcement
           }));
         }
       } catch (err) {
@@ -79,15 +115,10 @@ export default function AdminMediaPage() {
   async function handleSave() {
     setSaving(true);
     try {
-      const res = await fetch('/api/admin/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key: 'home', data }),
-      });
-      if (!res.ok) throw new Error('Save failed.');
-      alert('Site content updated!');
+      await updateSetting('home', data);
+      showToast('Site content updated!', 'success');
     } catch (err) {
-      alert('Failed to save.');
+      showToast('Failed to save.', 'error');
     } finally {
       setSaving(false);
     }
@@ -131,197 +162,247 @@ export default function AdminMediaPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Upload failed');
 
-      // Register the image in the gallery database so it shows up in MediaPicker
-      await fetch('/api/admin/media/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          url: json.url, 
-          caption: `Uploaded on ${new Date().toLocaleDateString()}` 
-        }),
-      });
+      await registerMedia(json.url, `Uploaded on ${new Date().toLocaleDateString()}`);
 
-      alert('Image uploaded and registered successfully!');
-      setActiveTab('home'); // Go back to content management
+      showToast('Image uploaded and registered!', 'success');
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Upload failed');
+      showToast(err instanceof Error ? err.message : 'Upload failed', 'error');
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = '';
     }
   };
 
-  if (loading) return <div className="p-20 text-center text-[var(--admin-muted)]"><Loader2 className="animate-spin inline mr-2" /> Loading media library...</div>;
+  if (loading) return (
+    <div className="flex flex-col items-center justify-center p-20 text-[var(--color-muted)]">
+      <Loader2 className="animate-spin mb-4" size={32} />
+      <p>Initializing content editor...</p>
+    </div>
+  );
 
   return (
-    <div className="max-w-[1000px] mx-auto animate-in fade-in duration-500">
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-8">
-        <div>
-          <p className="text-[11px] font-bold tracking-[0.18em] uppercase text-[var(--admin-accent)] mb-1.5">
-            Site Management
-          </p>
-          <h1 className="admin-serif text-3xl text-[var(--admin-text)] m-0">Media Library</h1>
-          <p className="text-sm text-[var(--admin-muted)] mt-1.5">
-            Manage your site's visual assets and section content.
-          </p>
-        </div>
-        <div className="flex gap-3">
-          <button 
-            className="btn-secondary" 
-            onClick={() => fileRef.current?.click()}
-            disabled={uploading}
-          >
-            {uploading ? <Loader2 className="animate-spin" size={16} /> : <Upload size={16} />}
-            {uploading ? 'Uploading...' : 'Upload Image'}
-          </button>
-          <button className="btn-primary" onClick={handleSave} disabled={saving}>
-            {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
-            {saving ? 'Saving...' : 'Save Changes'}
-          </button>
-        </div>
-      </div>
+    <div className="max-w-[1200px] mx-auto space-y-8 pb-20">
+      <ActionBar
+        title="Settings & Content"
+        description="Directly edit your website's messaging and visual storytelling."
+        actions={
+          <div className="flex gap-3">
+            <Button 
+              variant="ghost" 
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading}
+              icon={uploading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
+            >
+              Upload Asset
+            </Button>
+            <Button 
+              variant="primary" 
+              onClick={handleSave} 
+              loading={saving}
+              icon={<Save size={16} />}
+            >
+              Save Changes
+            </Button>
+          </div>
+        }
+      />
 
       <input 
         type="file" 
         ref={fileRef} 
-        className="hidden" 
+        className="hidden"
         accept="image/*" 
         onChange={handleFileUpload}
       />
 
-      <div className="flex gap-8 mb-8 border-b border-[var(--admin-border)]">
-        <button 
-          onClick={() => setActiveTab('home')}
-          className={`pb-4 text-sm font-bold tracking-wider uppercase transition-all ${activeTab === 'home' ? 'text-[var(--admin-accent)] border-b-2 border-[var(--admin-accent)]' : 'text-[var(--admin-muted)] hover:text-[var(--admin-text)]'}`}
-        >
-          Home Page
-        </button>
-        <button 
-          onClick={() => setActiveTab('classes')}
-          className={`pb-4 text-sm font-bold tracking-wider uppercase transition-all ${activeTab === 'classes' ? 'text-[var(--admin-accent)] border-b-2 border-[var(--admin-accent)]' : 'text-[var(--admin-muted)] hover:text-[var(--admin-text)]'}`}
-        >
-          Classes Page
-        </button>
-      </div>
+      <RadioPillGroup 
+        options={TAB_OPTIONS} 
+        value={activeTab} 
+        onChange={(val) => setActiveTab(val as any)} 
+      />
 
-      {activeTab === 'home' && (
-        <div className="grid gap-8 animate-in slide-in-from-bottom-4 duration-500">
-          {/* Hero Section */}
-          <section className="admin-card p-6">
-            <h2 className="text-lg font-bold text-[var(--admin-text)] mb-6 border-b border-[var(--admin-border)] pb-3">Hero Section</h2>
-            <div className="grid md:grid-cols-2 gap-8">
+      <div className="mt-8 animate-in fade-in duration-500">
+        {activeTab === 'home' && (
+          <div className="space-y-8">
+            <Card className="p-8">
+              <h2 className="text-[16px] font-bold text-[var(--color-dark)] uppercase tracking-wider mb-8 border-b border-[var(--color-pale)] pb-4">
+                Hero Section
+              </h2>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                <div className="space-y-6">
+                  <FormField 
+                    label="Hero Title" 
+                    value={data.hero.title} 
+                    onChange={e => setData(p => ({ ...p, hero: { ...p.hero, title: e.target.value } }))} 
+                  />
+                  <FormField 
+                    label="Hero Subtitle" 
+                    as="textarea" 
+                    rows={4} 
+                    value={data.hero.subtitle} 
+                    onChange={e => setData(p => ({ ...p, hero: { ...p.hero, subtitle: e.target.value } }))} 
+                  />
+                </div>
+                <div>
+                  <label className="text-[12px] font-bold text-[var(--color-dark)] uppercase block mb-4">Background Image</label>
+                  <ImageSlot 
+                    url={data.hero.imageUrl || '/images/hero/hero-yoga-park-real-std.webp'} 
+                    onEdit={() => openPicker('hero')} 
+                  />
+                </div>
+              </div>
+            </Card>
+
+            <Card className="p-8">
+              <h2 className="text-[16px] font-bold text-[var(--color-dark)] uppercase tracking-wider mb-8 border-b border-[var(--color-pale)] pb-4">
+                Bento Grid Features
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                {[
+                  { id: 'outdoor', label: 'Outdoor Yoga', url: data.bento.outdoor.imageUrl || '/images/cards/card-outdoor-yoga-real-sm.webp' },
+                  { id: 'community', label: 'Community Vibe', url: data.bento.community.imageUrl || '/images/sections/section-community-real.webp' },
+                  { id: 'holistic', label: 'Holistic Wellness', url: data.bento.holistic.imageUrl || '/images/sections/section-holistic-real.webp' }
+                ].map(item => (
+                  <div key={item.id} className="space-y-4">
+                    <p className="text-[12px] font-bold text-[var(--color-muted)] uppercase tracking-widest">{item.label}</p>
+                    <ImageSlot 
+                      url={item.url} 
+                      onEdit={() => openPicker(item.id)} 
+                      aspect="75%"
+                    />
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            <Card className="p-8">
+              <h2 className="text-[16px] font-bold text-[var(--color-dark)] uppercase tracking-wider mb-8 border-b border-[var(--color-pale)] pb-4">
+                Additional Assets
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                <div className="space-y-4">
+                  <p className="text-[12px] font-bold text-[var(--color-muted)] uppercase tracking-widest">About: Story</p>
+                  <ImageSlot 
+                    url={data.about?.storyImageUrl || '/images/sections/section-community-real.webp'} 
+                    onEdit={() => openPicker('story')} 
+                    aspect="125%"
+                  />
+                </div>
+                <div className="space-y-4">
+                  <p className="text-[12px] font-bold text-[var(--color-muted)] uppercase tracking-widest">About: CTA Footer</p>
+                  <ImageSlot 
+                    url={data.about?.ctaImageUrl || '/images/sections/section-holistic-real.webp'} 
+                    onEdit={() => openPicker('cta')} 
+                    aspect="56.25%"
+                  />
+                </div>
+                <div className="space-y-4">
+                  <p className="text-[12px] font-bold text-[var(--color-muted)] uppercase tracking-widest">Contact: Studio</p>
+                  <ImageSlot 
+                    url={data.contact?.studioImageUrl || '/images/contact-studio.jpg'} 
+                    onEdit={() => openPicker('studio')} 
+                    aspect="100%"
+                  />
+                </div>
+              </div>
+            </Card>
+          </div>
+        )}
+
+        {activeTab === 'classes' && (
+          <Card className="p-8">
+            <h2 className="text-[16px] font-bold text-[var(--color-dark)] uppercase tracking-wider mb-8 border-b border-[var(--color-pale)] pb-4">
+              Classes Page Assets
+            </h2>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
               <div className="space-y-4">
-                <div>
-                  <label className="field-label">Hero Title</label>
-                  <input className="field-input" value={data.hero.title} onChange={e => setData(p => ({ ...p, hero: { ...p.hero, title: e.target.value } }))} />
-                </div>
-                <div>
-                  <label className="field-label">Hero Subtitle</label>
-                  <textarea className="field-textarea" rows={3} value={data.hero.subtitle} onChange={e => setData(p => ({ ...p, hero: { ...p.hero, subtitle: e.target.value } }))} />
-                </div>
-              </div>
-              <div>
-                <label className="field-label">Hero Background Image</label>
-                <ImageSlot 
-                  url={data.hero.imageUrl || '/images/hero/hero-yoga-park-real-std.webp'} 
-                  onEdit={() => openPicker('hero')} 
-                />
-              </div>
-            </div>
-          </section>
-
-          {/* Bento Grid Section */}
-          <section className="admin-card p-6">
-            <h2 className="text-lg font-bold text-[var(--admin-text)] mb-6 border-b border-[var(--admin-border)] pb-3">Bento Grid Feature Images</h2>
-            <div className="grid sm:grid-cols-3 gap-6">
-              <div>
-                <p className="text-xs font-bold text-[var(--admin-muted)] mb-3 uppercase tracking-wider">Outdoor Yoga</p>
-                <ImageSlot 
-                  url={data.bento.outdoor.imageUrl || '/images/cards/card-outdoor-yoga-real-sm.webp'} 
-                  onEdit={() => openPicker('outdoor')} 
-                  aspect="aspect-[3/4]"
-                />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-[var(--admin-muted)] mb-3 uppercase tracking-wider">Community Vibe</p>
-                <ImageSlot 
-                  url={data.bento.community.imageUrl || '/images/sections/section-community-real.webp'} 
-                  onEdit={() => openPicker('community')} 
-                  aspect="aspect-[3/4]"
-                />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-[var(--admin-muted)] mb-3 uppercase tracking-wider">Holistic Wellness</p>
-                <ImageSlot 
-                  url={data.bento.holistic.imageUrl || '/images/sections/section-holistic-real.webp'} 
-                  onEdit={() => openPicker('holistic')} 
-                  aspect="aspect-[3/4]"
-                />
-              </div>
-            </div>
-          </section>
-
-          {/* About & Contact Page Section */}
-          <section className="admin-card p-6">
-            <h2 className="text-lg font-bold text-[var(--admin-text)] mb-6 border-b border-[var(--admin-border)] pb-3">Other Site Assets (About & Contact)</h2>
-            <div className="grid sm:grid-cols-3 gap-6">
-              <div>
-                <p className="text-xs font-bold text-[var(--admin-muted)] mb-3 uppercase tracking-wider">About: Our Story</p>
-                <ImageSlot 
-                  url={data.about?.storyImageUrl || '/images/sections/section-community-real.webp'} 
-                  onEdit={() => openPicker('story')} 
-                  aspect="aspect-[4/5]"
-                />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-[var(--admin-muted)] mb-3 uppercase tracking-wider">About: CTA Footer</p>
-                <ImageSlot 
-                  url={data.about?.ctaImageUrl || '/images/sections/section-holistic-real.webp'} 
-                  onEdit={() => openPicker('cta')} 
-                  aspect="aspect-video"
-                />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-[var(--admin-muted)] mb-3 uppercase tracking-wider">Contact: Studio Image</p>
-                <ImageSlot 
-                  url={data.contact?.studioImageUrl || '/images/contact-studio.jpg'} 
-                  onEdit={() => openPicker('studio')} 
-                  aspect="aspect-square"
-                />
-              </div>
-            </div>
-          </section>
-        </div>
-      )}
-
-      {activeTab === 'classes' && (
-        <div className="grid gap-8 animate-in slide-in-from-bottom-4 duration-500">
-          <section className="admin-card p-6">
-            <h2 className="text-lg font-bold text-[var(--admin-text)] mb-6 border-b border-[var(--admin-border)] pb-3">Classes Page Assets</h2>
-            
-            <div className="grid md:grid-cols-2 gap-12 mb-10">
-              <div>
-                <label className="field-label">Classes Page Hero</label>
-                <p className="text-xs text-[var(--admin-muted)] mb-4">Main header image for the classes landing page.</p>
+                <p className="text-[12px] font-bold text-[var(--color-muted)] uppercase tracking-widest">Main Hero Image</p>
                 <ImageSlot 
                   url={data.classes?.heroUrl || '/images/hero/hero-yoga-park-real-std.webp'} 
                   onEdit={() => openPicker('classes-hero')} 
-                  aspect="aspect-video"
+                  aspect="56.25%"
                 />
               </div>
-              <div>
-                <label className="field-label">Studio Sanctuary Feature</label>
-                <p className="text-xs text-[var(--admin-muted)] mb-4">Featured interior image for the sanctuary section.</p>
+              <div className="space-y-4">
+                <p className="text-[12px] font-bold text-[var(--color-muted)] uppercase tracking-widest">Sanctuary Interior</p>
                 <ImageSlot 
                   url={data.classes?.studioHeroUrl || '/images/cards/studio-hero.jpg'} 
                   onEdit={() => openPicker('classes-sanctuary')} 
-                  aspect="aspect-[4/5]"
+                  aspect="125%"
                 />
               </div>
             </div>
-          </section>
-        </div>
-      )}
+          </Card>
+        )}
+
+        {activeTab === 'announcement' && (
+          <Card className="p-8">
+            <h2 className="text-[16px] font-bold text-[var(--color-dark)] uppercase tracking-wider mb-8 border-b border-[var(--color-pale)] pb-4">
+              Global Announcement Bar
+            </h2>
+            
+            <div className="space-y-12">
+              <div className="flex items-center justify-between p-6 bg-[var(--color-light-cream)] rounded-2xl border border-[var(--color-pale)]">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center text-[var(--color-tan)] border border-[var(--color-pale)]">
+                    <Bell size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-[15px] font-bold text-[var(--color-dark)] m-0">Visibility</h3>
+                    <p className="text-[12px] text-[var(--color-muted)] mt-1">Show the alert bar across all public pages.</p>
+                  </div>
+                </div>
+                <ToggleSwitch 
+                  checked={data.announcement?.enabled ?? false} 
+                  onChange={checked => setData(p => ({ ...p, announcement: { ...p.announcement!, enabled: checked } }))} 
+                />
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                <div className="space-y-6">
+                  <FormField 
+                    label="Main Announcement Message" 
+                    placeholder="e.g. Join us for our next edition!"
+                    value={data.announcement?.text || ''} 
+                    onChange={e => setData(p => ({ ...p, announcement: { ...p.announcement!, text: e.target.value } }))} 
+                  />
+                  <div className="grid grid-cols-2 gap-6">
+                    <FormField 
+                      label="Link Text" 
+                      placeholder="e.g. Buy tickets"
+                      value={data.announcement?.linkText || ''} 
+                      onChange={e => setData(p => ({ ...p, announcement: { ...p.announcement!, linkText: e.target.value } }))} 
+                    />
+                    <FormField 
+                      label="Link URL" 
+                      placeholder="e.g. /shop/tickets"
+                      value={data.announcement?.linkUrl || ''} 
+                      onChange={e => setData(p => ({ ...p, announcement: { ...p.announcement!, linkUrl: e.target.value } }))} 
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[12px] font-bold text-[var(--color-dark)] uppercase">Enable Countdown</label>
+                    <ToggleSwitch 
+                      checked={data.announcement?.showCountdown ?? false} 
+                      onChange={checked => setData(p => ({ ...p, announcement: { ...p.announcement!, showCountdown: checked } }))} 
+                    />
+                  </div>
+                  <FormField 
+                    label="Target Date & Time" 
+                    type="datetime-local" 
+                    value={data.announcement?.targetDate || ''} 
+                    onChange={e => setData(p => ({ ...p, announcement: { ...p.announcement!, targetDate: e.target.value } }))} 
+                    disabled={!data.announcement?.showCountdown}
+                  />
+                </div>
+              </div>
+            </div>
+          </Card>
+        )}
+      </div>
 
       <MediaPicker
         open={pickerConfig?.open ?? false}
@@ -335,15 +416,16 @@ export default function AdminMediaPage() {
   );
 }
 
-function ImageSlot({ url, onEdit, aspect = 'aspect-video' }: { url: string; onEdit: () => void; aspect?: string }) {
+function ImageSlot({ url, onEdit, aspect = '56.25%' }: { url: string; onEdit: () => void; aspect?: string }) {
   return (
-    <div className={`relative ${aspect} rounded-xl overflow-hidden border border-[var(--admin-border)] bg-[var(--admin-surface)] group shadow-sm`}>
-      <img src={normalizeImageUrl(url)} className="w-full h-full object-cover transition-transform group-hover:scale-105" />
-      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+    <div style={{ position: 'relative', width: '100%', paddingTop: aspect, borderRadius: 12, overflow: 'hidden', border: '1px solid var(--color-pale)', background: 'var(--color-white)' }} className="group">
+      <img src={normalizeImageUrl(url)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 150ms ease' }} className="group-hover:scale-105" alt="Slot" />
+      <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.4)', opacity: 0, transition: 'opacity 150ms ease', display: 'flex', alignItems: 'center', justifyContent: 'center' }} className="group-hover:opacity-100">
         <button 
           type="button"
           onClick={onEdit}
-          className="bg-white text-black px-4 py-2 rounded-full text-xs font-bold flex items-center gap-2 hover:scale-105 transition-transform shadow-xl"
+          style={{ background: 'var(--color-white)', color: 'var(--color-dark)', padding: '8px 16px', borderRadius: 20, fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, border: 'none', cursor: 'pointer', transition: 'transform 150ms ease' }}
+          className="hover:scale-105"
         >
           <ImageIcon size={14} /> Change Image
         </button>

@@ -39,13 +39,15 @@ export async function addSubscriber(email: string) {
 
   if (!snapshot.empty) {
     const existingDoc = snapshot.docs[0];
-    const data = existingDoc.data() as Subscriber;
-    
-    if (data.status === 'active') {
-      throw new Error('This email is already subscribed.');
-    } else {
-      // Re-activate
-      await deleteDoc(doc(clientDb, SUBSCRIBERS_COL, existingDoc.id));
+    if (existingDoc) {
+      const data = existingDoc.data() as Subscriber;
+      
+      if (data.status === 'active') {
+        throw new Error('This email is already subscribed.');
+      } else {
+        // Re-activate
+        await deleteDoc(doc(clientDb, SUBSCRIBERS_COL, existingDoc.id));
+      }
     }
   }
 

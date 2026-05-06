@@ -21,33 +21,38 @@ export async function GET(request: Request) {
 
       const chartData: Record<string, { products: number, tickets: number, classes: number }> = {};
       last7Days.forEach(dateStr => {
-        chartData[dateStr] = { products: 0, tickets: 0, classes: 0 };
+        if (dateStr) chartData[dateStr] = { products: 0, tickets: 0, classes: 0 };
       });
 
       txSnap.docs.forEach((doc: any) => {
         const d = doc.data();
         if (d.status !== 'success' && d.status !== 'pending_verification') return;
         if (!d.createdAt) return;
-        const dateStr = d.createdAt.toDate().toISOString().split('T')[0];
-        if (chartData[dateStr]) {
-          if (d.type === 'shop_order' || d.type === 'shop_buy_now') chartData[dateStr].products += (d.amount || 0);
-          if (d.type === 'event_ticket') chartData[dateStr].tickets += (d.amount || 0);
+        const dateStr = d.createdAt.toDate().toISOString().split('T')[0] as string;
+        const entry = chartData[dateStr];
+        if (entry) {
+          if (d.type === 'shop_order' || d.type === 'shop_buy_now') entry.products += (d.amount || 0);
+          if (d.type === 'event_ticket') entry.tickets += (d.amount || 0);
         }
       });
 
       classSnap.docs.forEach((doc: any) => {
         const d = doc.data();
         if (!d.registeredAt) return;
-        const dateStr = d.registeredAt.toDate().toISOString().split('T')[0];
-        if (chartData[dateStr]) {
-          chartData[dateStr].classes += (Number(d.classPrice) || 1500); // fallback 1500
+        const dateStr = d.registeredAt.toDate().toISOString().split('T')[0] as string;
+        const entry = chartData[dateStr];
+        if (entry) {
+          entry.classes += (Number(d.classPrice) || 1500);
         }
       });
 
-      const items = last7Days.map(date => ({
-        date,
-        ...chartData[date]
-      }));
+      const items = last7Days.map(date => {
+        const d = date ?? '';
+        return {
+          date: d,
+          ...(chartData[d] ?? { products: 0, tickets: 0, classes: 0 })
+        };
+      });
 
       return NextResponse.json({ items });
     }

@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -9,34 +8,19 @@ import {
   memo,
 } from 'react';
 import { normalizeImageUrl } from '@/lib/media';
+import { getGalleryEditions, createGalleryEdition, updateGalleryEdition, deleteGalleryEdition } from '@/lib/admin/actions/gallery';
+import { useAdminToast, ActionBar, FormField, Button } from '@/components/admin/ui';
+import { GalleryEdition, GalleryImage } from '@/types/firestore';
+import { X, Save, Trash2, Edit, Move, RefreshCw, UploadCloud, GripVertical, Check, Eye, EyeOff, Plus, LayoutGrid, Image as ImageIcon } from 'lucide-react';
 
 /* ─── Types ──────────────────────────────────────────────────── */
-type GalleryImage = {
-  id: string;
-  url: string;
-  caption?: string;
-  order?: number;
-};
-
-type Edition = {
-  id: string;
-  title: string;
-  slug: string;
-  description?: string;
-  date?: string;
-  coverUrl?: string;
-  images: GalleryImage[];
-  isPublished?: boolean;
-};
-
-type Toast = { id: number; text: string; type: 'ok' | 'err' | 'info' };
 
 type SelectionState = {
   editionId: string;
   imageIds: Set<string>;
 };
 
-type EditPanel = {
+type EditPanelState = {
   open: boolean;
   editionId: string | null;
   image: GalleryImage | null;
@@ -44,7 +28,7 @@ type EditPanel = {
   replacing: boolean;
 };
 
-type MoveModal = {
+type MoveModalState = {
   open: boolean;
   targetEditionId: string;
 };
@@ -65,7 +49,9 @@ async function compressImage(file: File, maxWidth = 1600, quality = 0.82): Promi
       const canvas = document.createElement('canvas');
       canvas.width = w;
       canvas.height = h;
-      canvas.getContext('2d')!.drawImage(img, 0, 0, w, h);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) { reject(new Error('Context failed')); return; }
+      ctx.drawImage(img, 0, 0, w, h);
       canvas.toBlob(
         (blob) => (blob ? resolve(blob) : reject(new Error('Compression failed'))),
         'image/webp',
@@ -77,104 +63,7 @@ async function compressImage(file: File, maxWidth = 1600, quality = 0.82): Promi
   });
 }
 
-/* ─── SVG Icons ──────────────────────────────────────────────── */
-const Icon = {
-  CloudPlus: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" style={{ width: 20, height: 20 }}>
-      <path d="M12 16v-6m0 0-2.5 2.5M12 10l2.5 2.5" />
-      <path d="M6.5 19a4.5 4.5 0 0 1-1-8.9A6 6 0 0 1 18 11.5a4 4 0 0 1-.5 7.5H6.5Z" />
-    </svg>
-  ),
-  SquareCheck: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" style={{ width: 18, height: 18 }}>
-      <rect x="3" y="3" width="18" height="18" rx="3" />
-      <path d="m9 12 2 2 4-4" />
-    </svg>
-  ),
-  Trash: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" style={{ width: 16, height: 16 }}>
-      <polyline points="3 6 5 6 21 6" />
-      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-      <path d="M10 11v6M14 11v6" />
-      <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-    </svg>
-  ),
-  Grip: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" style={{ width: 16, height: 16 }}>
-      <circle cx="9" cy="7" r="1" fill="currentColor" />
-      <circle cx="9" cy="12" r="1" fill="currentColor" />
-      <circle cx="9" cy="17" r="1" fill="currentColor" />
-      <circle cx="15" cy="7" r="1" fill="currentColor" />
-      <circle cx="15" cy="12" r="1" fill="currentColor" />
-      <circle cx="15" cy="17" r="1" fill="currentColor" />
-    </svg>
-  ),
-  Refresh: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" style={{ width: 16, height: 16 }}>
-      <polyline points="23 4 23 10 17 10" />
-      <path d="M20.5 15a9 9 0 1 1-2.1-9.4L23 10" />
-    </svg>
-  ),
-  Plus: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ width: 16, height: 16 }}>
-      <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-    </svg>
-  ),
-  X: ({ size = 16 }: { size?: number }) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
-      <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-    </svg>
-  ),
-  Edit: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" style={{ width: 15, height: 15 }}>
-      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z" />
-    </svg>
-  ),
-  Move: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" style={{ width: 15, height: 15 }}>
-      <polyline points="5 9 2 12 5 15" />
-      <polyline points="9 5 12 2 15 5" />
-      <polyline points="15 19 12 22 9 19" />
-      <polyline points="19 9 22 12 19 15" />
-      <line x1="2" y1="12" x2="22" y2="12" />
-      <line x1="12" y1="2" x2="12" y2="22" />
-    </svg>
-  ),
-  Spinner: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" style={{ width: 16, height: 16, animation: 'mm-spin 0.75s linear infinite' }}>
-      <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-    </svg>
-  ),
-  Check: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" style={{ width: 14, height: 14 }}>
-      <polyline points="20 6 9 17 4 12" />
-    </svg>
-  ),
-  Eye: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" style={{ width: 14, height: 14 }}>
-      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  ),
-  EyeOff: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" style={{ width: 14, height: 14 }}>
-      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-      <line x1="1" y1="1" x2="23" y2="23" />
-    </svg>
-  ),
-  Save: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" style={{ width: 15, height: 15 }}>
-      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-      <polyline points="17 21 17 13 7 13 7 21" />
-      <polyline points="7 3 7 8 15 8" />
-    </svg>
-  ),
-};
-
 /* ─── Virtualized Image Row ──────────────────────────────────── */
-// Simple viewport-based windowing without a library dependency.
-// Each image is an IntersectionObserver-monitored tile.
 const VirtualImage = memo(function VirtualImage({
   img,
   isSelected,
@@ -197,7 +86,7 @@ const VirtualImage = memo(function VirtualImage({
     const el = ref.current;
     if (!el) return;
     const obs = new IntersectionObserver(
-      ([e]) => { if (e.isIntersecting) { setVisible(true); obs.disconnect(); } },
+      (entries) => { const e = entries[0]; if (e?.isIntersecting) { setVisible(true); obs.disconnect(); } },
       { rootMargin: '200px' },
     );
     obs.observe(el);
@@ -208,88 +97,33 @@ const VirtualImage = memo(function VirtualImage({
     <div
       ref={ref}
       onClick={() => inSelectMode ? onSelect(img.id) : onOpen(img)}
-      style={{
-        position: 'relative',
-        borderRadius: 8,
-        overflow: 'hidden',
-        aspectRatio: '1',
-        background: 'var(--admin-border)',
-        cursor: 'pointer',
-        border: isSelected ? '2px solid var(--admin-accent)' : isCover ? '2px solid var(--admin-accent)' : '2px solid transparent',
-        transition: 'border-color 0.15s, transform 0.15s',
-        transform: isSelected ? 'scale(0.96)' : 'scale(1)',
-      }}
+      className={`relative rounded-lg overflow-hidden aspect-square cursor-pointer border-2 transition-all duration-150 ${
+        isSelected ? 'border-[var(--color-tan)] scale-95' : isCover ? 'border-[var(--color-tan)]' : 'border-transparent'
+      } bg-[var(--color-pale)]`}
     >
       {visible ? (
         <img
           src={normalizeImageUrl(img.url)}
           alt={img.caption ?? ''}
+          className="w-full h-full object-cover block"
           loading="lazy"
-          decoding="async"
-          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
         />
       ) : (
-        <div style={{ width: '100%', height: '100%', background: 'var(--admin-surface)' }} />
+        <div className="w-full h-full bg-[var(--color-white)]/50" />
       )}
       {isSelected && (
-        <div style={{
-          position: 'absolute', top: 6, right: 6, width: 20, height: 20,
-          borderRadius: '50%', background: 'var(--admin-accent)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          color: '#fff',
-        }}>
-          <Icon.Check />
+        <div className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[var(--color-tan)] flex items-center justify-center text-white shadow-sm">
+          <Check size={12} />
         </div>
       )}
       {isCover && !isSelected && (
-        <div style={{
-          position: 'absolute', top: 6, right: 6, padding: '2px 6px',
-          borderRadius: 4, background: 'var(--admin-accent)',
-          color: '#fff', fontSize: 9, fontWeight: 700, textTransform: 'uppercase',
-          boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
-        }}>
+        <div className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-[var(--color-tan)] text-white text-[9px] font-bold uppercase tracking-wider shadow-sm">
           Cover
         </div>
       )}
     </div>
   );
 });
-
-/* ─── Toast Component ────────────────────────────────────────── */
-function ToastStack({ toasts, dismiss }: { toasts: Toast[]; dismiss: (id: number) => void }) {
-  return (
-    <div style={{
-      position: 'fixed', bottom: 24, right: 24, zIndex: 9999,
-      display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'none',
-    }}>
-      {toasts.map((t) => (
-        <div
-          key={t.id}
-          onClick={() => dismiss(t.id)}
-          style={{
-            pointerEvents: 'all',
-            padding: '10px 16px',
-            borderRadius: 10,
-            fontSize: 13,
-            fontWeight: 500,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            cursor: 'pointer',
-            animation: 'mm-toast-in 0.25s ease',
-            background: t.type === 'ok' ? '#ecfdf5' : t.type === 'err' ? '#fff1f0' : 'var(--admin-surface)',
-            color: t.type === 'ok' ? '#047857' : t.type === 'err' ? '#c0392b' : 'var(--admin-text)',
-            border: `1px solid ${t.type === 'ok' ? '#a7f3d0' : t.type === 'err' ? '#fcc' : 'var(--admin-border)'}`,
-            boxShadow: '0 4px 16px rgba(0,0,0,0.1)',
-            maxWidth: 320,
-          }}
-        >
-          {t.type === 'ok' ? '✓' : t.type === 'err' ? '✕' : 'ℹ'} {t.text}
-        </div>
-      ))}
-    </div>
-  );
-}
 
 /* ─── Edition Form Modal ─────────────────────────────────────── */
 function EditionFormModal({
@@ -300,10 +134,10 @@ function EditionFormModal({
   toast,
 }: {
   open: boolean;
-  editingEdition: Edition | null;
+  editingEdition: GalleryEdition | null;
   onClose: () => void;
   onSaved: () => void;
-  toast: (text: string, type?: 'ok' | 'err' | 'info') => void;
+  toast: (text: string, type?: 'success' | 'error' | 'info') => void;
 }) {
   const [form, setForm] = useState({ title: '', slug: '', description: '', date: '', isPublished: true });
   const [saving, setSaving] = useState(false);
@@ -323,7 +157,7 @@ function EditionFormModal({
   }, [editingEdition, open]);
 
   async function handleSave() {
-    if (!form.title.trim()) { toast('Title is required.', 'err'); return; }
+    if (!form.title.trim()) { toast('Title is required.', 'error'); return; }
     setSaving(true);
     try {
       const payload = {
@@ -333,18 +167,16 @@ function EditionFormModal({
         date: form.date || null,
         isPublished: form.isPublished,
       };
-      const res = await fetch('/api/admin/gallery', {
-        method: editingEdition ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editingEdition ? { id: editingEdition.id, ...payload } : payload),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? 'Save failed.');
-      toast(editingEdition ? 'Edition updated.' : 'Edition created!');
+      if (editingEdition) {
+        await updateGalleryEdition(editingEdition.id, payload);
+      } else {
+        await createGalleryEdition(payload);
+      }
+      toast(editingEdition ? 'Edition updated.' : 'Edition created!', 'success');
       onSaved();
       onClose();
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Save failed.', 'err');
+      toast(err instanceof Error ? err.message : 'Save failed.', 'error');
     } finally {
       setSaving(false);
     }
@@ -353,103 +185,78 @@ function EditionFormModal({
   if (!open) return null;
 
   return (
-    <div style={{
-      position: 'fixed', inset: 0, zIndex: 1000,
-      background: 'rgba(0,0,0,0.45)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: 16,
-      backdropFilter: 'blur(4px)',
-    }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
-      <div style={{
-        background: 'var(--admin-panel)',
-        border: '1px solid var(--admin-border)',
-        borderRadius: 16,
-        padding: 28,
-        width: '100%',
-        maxWidth: 520,
-        boxShadow: '0 24px 60px rgba(0,0,0,0.15)',
-        animation: 'mm-slide-up 0.2s ease',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 22 }}>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--admin-text)' }}>
-            {editingEdition ? 'Edit Event' : 'New Event'}
+    <div className="fixed inset-0 z-[1000] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+      <div 
+        className="bg-[var(--color-white)] border border-[var(--color-pale)] rounded-2xl p-8 w-full max-w-[520px] shadow-2xl animate-in slide-in-from-bottom-4 duration-300"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between mb-8">
+          <h2 className="text-[18px] font-bold text-[var(--color-dark)] uppercase tracking-wider m-0">
+            {editingEdition ? 'Edit Edition' : 'New Edition'}
           </h2>
-          <button onClick={onClose} className="mm-icon-btn" title="Close"><Icon.X /></button>
+          <button onClick={onClose} className="p-2 hover:bg-[var(--color-light-cream)] rounded-full transition-colors">
+            <X size={20} className="text-[var(--color-muted)]" />
+          </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
-          <div>
-            <label className="field-label">Title *</label>
-            <input
-              className="field-input"
-              value={form.title}
-              onChange={(e) => setForm((p) => ({ ...p, title: e.target.value, slug: p.slug || toSlug(e.target.value) }))}
-              placeholder="Sunrise Sessions Vol. 3"
-              autoFocus
-            />
-          </div>
-          <div>
-            <label className="field-label">Slug *</label>
-            <input
-              className="field-input"
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+          <FormField
+            label="Title"
+            required
+            value={form.title}
+            onChange={(e) => setForm((p) => ({ ...p, title: e.target.value, slug: p.slug || toSlug(e.target.value) }))}
+            placeholder="Sunrise Sessions Vol. 3"
+          />
+          <div className="space-y-1">
+            <FormField
+              label="Slug"
+              required
               value={form.slug}
               onChange={(e) => setForm((p) => ({ ...p, slug: toSlug(e.target.value) }))}
               placeholder="sunrise-sessions-vol-3"
             />
-            <p style={{ fontSize: 11, color: 'var(--admin-muted)', marginTop: 4 }}>/gallery/{form.slug || 'your-slug'}</p>
+            <p className="text-[10px] text-[var(--color-muted)] px-1">/gallery/{form.slug || '...'}</p>
           </div>
         </div>
-        <div style={{ marginBottom: 14 }}>
-          <label className="field-label">Description</label>
-          <textarea
-            className="field-textarea"
-            rows={2}
-            value={form.description}
-            onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
-            placeholder="Short description…"
+
+        <FormField
+          as="textarea"
+          rows={3}
+          label="Description"
+          value={form.description}
+          onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
+          placeholder="A short description of this collection..."
+          className="mb-6"
+        />
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+          <FormField
+            label="Event Date"
+            type="date"
+            value={form.date}
+            onChange={(e) => setForm((p) => ({ ...p, date: e.target.value }))}
           />
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 22 }}>
-          <div>
-            <label className="field-label">Date</label>
-            <input type="date" className="field-input" value={form.date} onChange={(e) => setForm((p) => ({ ...p, date: e.target.value }))} />
-          </div>
-          <div style={{ display: 'flex', alignItems: 'flex-end', paddingBottom: 2 }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-              <div
-                onClick={() => setForm((p) => ({ ...p, isPublished: !p.isPublished }))}
-                style={{
-                  width: 36, height: 20, borderRadius: 10,
-                  background: form.isPublished ? 'var(--admin-accent)' : 'var(--admin-border)',
-                  position: 'relative', cursor: 'pointer', transition: 'background 0.2s',
-                  flexShrink: 0,
-                }}
-              >
-                <div style={{
-                  position: 'absolute', top: 2, left: form.isPublished ? 18 : 2,
-                  width: 16, height: 16, borderRadius: '50%', background: '#fff',
-                  transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                }} />
-              </div>
-              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--admin-text-light)' }}>
-                {form.isPublished ? 'Published' : 'Draft'}
-              </span>
-            </label>
+          <div className="flex items-center gap-4 pt-8">
+            <ToggleSwitch 
+              checked={form.isPublished} 
+              onChange={v => setForm(p => ({ ...p, isPublished: v }))} 
+            />
+            <span className="text-[13px] font-bold text-[var(--color-dark)]">
+              {form.isPublished ? 'Published' : 'Draft'}
+            </span>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          <button className="btn-secondary" onClick={onClose} style={{ padding: '8px 16px', fontSize: 13 }}>Cancel</button>
-          <button
-            className="btn-primary"
+
+        <div className="flex gap-4 justify-end">
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button
+            variant="primary"
             onClick={handleSave}
-            disabled={saving}
-            style={{ padding: '8px 16px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}
+            loading={saving}
+            icon={<Save size={18} />}
           >
-            {saving ? <Icon.Spinner /> : <Icon.Save />}
-            {saving ? 'Saving…' : 'Save'}
-          </button>
+            Save Edition
+          </Button>
         </div>
       </div>
     </div>
@@ -466,11 +273,11 @@ function UploadOverlay({
   toast,
 }: {
   open: boolean;
-  editions: Edition[];
+  editions: GalleryEdition[];
   defaultEditionId: string | null;
   onClose: () => void;
   onUploaded: () => void;
-  toast: (text: string, type?: 'ok' | 'err' | 'info') => void;
+  toast: (text: string, type?: 'success' | 'error' | 'info') => void;
 }) {
   const [targetId, setTargetId] = useState<string>(defaultEditionId ?? '');
   const [files, setFiles] = useState<File[]>([]);
@@ -491,26 +298,26 @@ function UploadOverlay({
   function acceptFiles(list: FileList | null) {
     if (!list) return;
     const arr = Array.from(list).filter((f) => f.type.startsWith('image/'));
-    if (!arr.length) { toast('Only image files allowed.', 'err'); return; }
+    if (!arr.length) { toast('Only image files allowed.', 'error'); return; }
     setFiles(arr);
     setCaptions(arr.map(() => ''));
     setDragActive(false);
   }
 
   async function handleUpload() {
-    if (!targetId) { toast('Select an event first.', 'err'); return; }
-    if (!files.length) { toast('Choose at least one image.', 'err'); return; }
+    if (!targetId) { toast('Select an edition first.', 'error'); return; }
+    if (!files.length) { toast('Choose at least one image.', 'error'); return; }
     setUploading(true);
     setProgress(0);
     
     let uploadedCount = 0;
     const errors: string[] = [];
-    const CONCURRENCY_LIMIT = 5; // Upload 5 images at a time
+    const CONCURRENCY_LIMIT = 5;
     const totalFiles = files.length;
 
-    // Helper to process a single file
     const processFile = async (i: number) => {
       const file = files[i];
+      if (!file) return;
       try {
         const compressed = await compressImage(file);
         const fd = new FormData();
@@ -535,7 +342,6 @@ function UploadOverlay({
       }
     };
 
-    // Process files in batches
     for (let i = 0; i < totalFiles; i += CONCURRENCY_LIMIT) {
       const batch = [];
       for (let j = 0; j < CONCURRENCY_LIMIT && i + j < totalFiles; j++) {
@@ -546,9 +352,9 @@ function UploadOverlay({
 
     setUploading(false);
     if (errors.length) {
-      toast(`${uploadedCount} uploaded, ${errors.length} failed.`, 'err');
+      toast(`${uploadedCount} uploaded, ${errors.length} failed.`, 'error');
     } else {
-      toast(`${uploadedCount} image${uploadedCount !== 1 ? 's' : ''} uploaded!`);
+      toast(`${uploadedCount} image${uploadedCount !== 1 ? 's' : ''} uploaded!`, 'success');
     }
     onUploaded();
     if (!errors.length) onClose();
@@ -557,111 +363,75 @@ function UploadOverlay({
   if (!open) return null;
 
   return (
-    <div
-      style={{
-        position: 'fixed', inset: 0, zIndex: 1000,
-        background: 'rgba(0,0,0,0.5)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: 16,
-        backdropFilter: 'blur(4px)',
-      }}
-      onClick={(e) => { if (e.target === e.currentTarget && !uploading) onClose(); }}
-    >
-      <div style={{
-        background: 'var(--admin-panel)',
-        border: '1px solid var(--admin-border)',
-        borderRadius: 16,
-        padding: 28,
-        width: '100%',
-        maxWidth: 560,
-        boxShadow: '0 24px 60px rgba(0,0,0,0.15)',
-        animation: 'mm-slide-up 0.2s ease',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--admin-text)' }}>Upload Images</h2>
-          <button onClick={onClose} className="mm-icon-btn" disabled={uploading}><Icon.X /></button>
+    <div className="fixed inset-0 z-[1000] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+      <div className="bg-[var(--color-white)] border border-[var(--color-pale)] rounded-2xl p-8 w-full max-w-[600px] shadow-2xl animate-in slide-in-from-bottom-4 duration-300">
+        <div className="flex items-center justify-between mb-8">
+          <h2 className="text-[18px] font-bold text-[var(--color-dark)] uppercase tracking-wider m-0">Upload Images</h2>
+          <button onClick={onClose} className="p-2 hover:bg-[var(--color-light-cream)] rounded-full transition-colors" disabled={uploading}>
+            <X size={20} className="text-[var(--color-muted)]" />
+          </button>
         </div>
 
-        <div style={{ marginBottom: 16 }}>
-          <label className="field-label">Target Event *</label>
+        <div className="mb-6">
+          <label className="text-[12px] font-bold text-[var(--color-dark)] uppercase tracking-widest block mb-2">Target Edition *</label>
           <select
-            className="field-select"
+            className="field-input-v2 w-full"
             value={targetId}
             onChange={(e) => setTargetId(e.target.value)}
             disabled={uploading}
           >
-            <option value="">Choose an event…</option>
+            <option value="">Choose an edition…</option>
             {editions.map((ed) => <option key={ed.id} value={ed.id}>{ed.title}</option>)}
           </select>
         </div>
 
-        {/* Drop zone */}
         <div
           onDragEnter={(e) => { e.preventDefault(); setDragActive(true); }}
           onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
           onDragLeave={(e) => { e.preventDefault(); setDragActive(false); }}
           onDrop={(e) => { e.preventDefault(); acceptFiles(e.dataTransfer.files); }}
           onClick={() => !uploading && fileRef.current?.click()}
-          style={{
-            border: `2px dashed ${dragActive ? 'var(--admin-accent)' : 'var(--admin-border)'}`,
-            background: dragActive ? 'rgba(185,120,66,0.07)' : '#f9f5ef',
-            borderRadius: 12,
-            padding: '28px 20px',
-            textAlign: 'center',
-            cursor: uploading ? 'not-allowed' : 'pointer',
-            transition: 'all 0.2s',
-            marginBottom: 14,
-          }}
+          className={`border-2 border-dashed rounded-2xl p-12 text-center transition-all duration-200 cursor-pointer mb-6 ${
+            dragActive ? 'border-[var(--color-tan)] bg-[var(--color-light-cream)]' : 'border-[var(--color-pale)] hover:border-[var(--color-tan)] hover:bg-[var(--color-light-cream)]/50'
+          } ${uploading ? 'opacity-50 cursor-not-allowed' : ''}`}
         >
-          <div style={{ marginBottom: 8, color: 'var(--admin-muted)', display: 'flex', justifyContent: 'center' }}>
-            <Icon.CloudPlus />
-          </div>
-          <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: 'var(--admin-text)' }}>Drag & drop images</p>
-          <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--admin-muted)' }}>or click to browse</p>
+          <UploadCloud size={40} className="mx-auto text-[var(--color-tan)] mb-4" />
+          <p className="text-[14px] font-bold text-[var(--color-dark)] m-0">Drag & drop images here</p>
+          <p className="text-[12px] text-[var(--color-muted)] mt-1">or click to browse from your device</p>
         </div>
-        <input ref={fileRef} type="file" accept="image/*" multiple onChange={(e) => acceptFiles(e.target.files)} style={{ display: 'none' }} />
+        <input ref={fileRef} type="file" accept="image/*" multiple onChange={(e) => acceptFiles(e.target.files)} className="hidden" />
 
-        {/* Preview grid */}
         {files.length > 0 && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))', gap: 8, marginBottom: 14, maxHeight: 240, overflowY: 'auto' }}>
+          <div className="grid grid-cols-4 md:grid-cols-5 gap-3 mb-6 max-h-[240px] overflow-y-auto p-1">
             {files.map((file, i) => (
-              <div key={i} style={{ borderRadius: 8, overflow: 'hidden', border: '1px solid var(--admin-border)' }}>
-                <img src={URL.createObjectURL(file)} alt="" style={{ width: '100%', height: 75, objectFit: 'cover', display: 'block' }} />
-                <div style={{ padding: '4px 6px' }}>
-                  <input
-                    className="field-input"
-                    placeholder="Alt text"
-                    value={captions[i] ?? ''}
-                    onChange={(e) => { const c = [...captions]; c[i] = e.target.value; setCaptions(c); }}
-                    style={{ fontSize: 10, padding: '3px 6px' }}
-                  />
-                </div>
+              <div key={i} className="relative aspect-square rounded-lg overflow-hidden border border-[var(--color-pale)]">
+                <img src={URL.createObjectURL(file)} alt="" className="w-full h-full object-cover" />
+                <div className="absolute inset-0 bg-black/20" />
               </div>
             ))}
           </div>
         )}
 
-        {/* Progress */}
         {uploading && (
-          <div style={{ marginBottom: 14 }}>
-            <div style={{ height: 5, background: 'var(--admin-border)', borderRadius: 5, overflow: 'hidden' }}>
-              <div style={{ height: '100%', background: 'var(--admin-accent)', width: `${progress}%`, transition: 'width 0.3s', borderRadius: 5 }} />
+          <div className="mb-6">
+            <div className="h-1.5 w-full bg-[var(--color-pale)] rounded-full overflow-hidden">
+              <div className="h-full bg-[var(--color-tan)] transition-all duration-300" style={{ width: `${progress}%` }} />
             </div>
-            <p style={{ fontSize: 12, color: 'var(--admin-muted)', marginTop: 5 }}>Compressing & uploading… {progress}%</p>
+            <p className="text-[11px] font-bold text-[var(--color-tan)] mt-2 uppercase tracking-widest">Processing & Uploading… {progress}%</p>
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          <button className="btn-secondary" onClick={onClose} disabled={uploading} style={{ padding: '8px 16px', fontSize: 13 }}>Cancel</button>
-          <button
-            className="btn-primary"
+        <div className="flex gap-4 justify-end">
+          <Button variant="ghost" onClick={onClose} disabled={uploading}>Cancel</Button>
+          <Button
+            variant="primary"
             onClick={handleUpload}
             disabled={uploading || !files.length || !targetId}
-            style={{ padding: '8px 16px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, opacity: (!files.length || !targetId) ? 0.5 : 1 }}
+            loading={uploading}
+            icon={<UploadCloud size={18} />}
           >
-            {uploading ? <Icon.Spinner /> : <Icon.CloudPlus />}
-            {uploading ? `${progress}%` : `Upload${files.length ? ` ${files.length}` : ''}`}
-          </button>
+            {uploading ? `${progress}%` : `Upload ${files.length} Images`}
+          </Button>
         </div>
       </div>
     </div>
@@ -675,10 +445,10 @@ function EditPanel({
   onUpdated,
   toast,
 }: {
-  panel: EditPanel;
+  panel: EditPanelState;
   onClose: () => void;
   onUpdated: () => void;
-  toast: (text: string, type?: 'ok' | 'err' | 'info') => void;
+  toast: (text: string, type?: 'success' | 'error' | 'info') => void;
 }) {
   const [altText, setAltText] = useState('');
   const [saving, setSaving] = useState(false);
@@ -700,10 +470,10 @@ function EditPanel({
         body: JSON.stringify({ imageId: panel.image.id, caption: altText }),
       });
       if (!res.ok) throw new Error('Update failed.');
-      toast('Alt text saved.');
+      toast('Caption saved.', 'success');
       onUpdated();
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Update failed.', 'err');
+      toast(err instanceof Error ? err.message : 'Update failed.', 'error');
     } finally {
       setSaving(false);
     }
@@ -713,16 +483,11 @@ function EditPanel({
     if (!panel.editionId || !panel.image) return;
     setSettingCover(true);
     try {
-      const res = await fetch(`/api/admin/gallery`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: panel.editionId, coverUrl: panel.image.url }),
-      });
-      if (!res.ok) throw new Error('Failed to set cover.');
-      toast('Cover image updated.');
+      await updateGalleryEdition(panel.editionId, { coverUrl: panel.image.url });
+      toast('Cover image updated.', 'success');
       onUpdated();
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Update failed.', 'err');
+      toast(err instanceof Error ? err.message : 'Update failed.', 'error');
     } finally {
       setSettingCover(false);
     }
@@ -745,11 +510,11 @@ function EditPanel({
         body: JSON.stringify({ imageId: panel.image.id, url: uploadData.url }),
       });
       if (!patchRes.ok) throw new Error('Replace failed.');
-      toast('Image replaced.');
+      toast('Image replaced.', 'success');
       onUpdated();
       onClose();
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Replace failed.', 'err');
+      toast(err instanceof Error ? err.message : 'Replace failed.', 'error');
     } finally {
       setReplacing(false);
     }
@@ -757,87 +522,66 @@ function EditPanel({
 
   return (
     <>
-      {/* Backdrop */}
-      {panel.open && (
-        <div
-          onClick={onClose}
-          style={{
-            position: 'fixed', inset: 0, zIndex: 800,
-            background: 'rgba(0,0,0,0.3)',
-            backdropFilter: 'blur(2px)',
-          }}
-        />
-      )}
-      {/* Panel */}
-      <div style={{
-        position: 'fixed', top: 0, right: 0, bottom: 0, zIndex: 900,
-        width: 320,
-        background: 'var(--admin-panel)',
-        borderLeft: '1px solid var(--admin-border)',
-        boxShadow: '-8px 0 32px rgba(0,0,0,0.12)',
-        transform: panel.open ? 'translateX(0)' : 'translateX(100%)',
-        transition: 'transform 0.28s cubic-bezier(0.4,0,0.2,1)',
-        display: 'flex', flexDirection: 'column',
-        overflow: 'hidden',
-      }}>
-        <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--admin-border)', display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button className="mm-icon-btn" onClick={onClose}><Icon.X /></button>
-          <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--admin-text)' }}>Edit Image</span>
+      <div
+        className={`fixed inset-0 z-[800] bg-black/30 backdrop-blur-[2px] transition-opacity duration-300 ${panel.open ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+        onClick={onClose}
+      />
+      <div 
+        className={`fixed top-0 right-0 bottom-0 z-[900] w-[360px] bg-[var(--color-white)] border-l border-[var(--color-pale)] shadow-2xl transition-transform duration-300 flex flex-col ${panel.open ? 'translate-x-0' : 'translate-x-full'}`}
+      >
+        <div className="p-6 border-b border-[var(--color-pale)] flex items-center gap-4">
+          <button onClick={onClose} className="p-2 hover:bg-[var(--color-light-cream)] rounded-full transition-colors">
+            <X size={20} className="text-[var(--color-muted)]" />
+          </button>
+          <span className="text-[15px] font-bold text-[var(--color-dark)] uppercase tracking-wider">Image Inspector</span>
         </div>
         {panel.image && (
-          <div style={{ flex: 1, overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 18 }}>
-            {/* Preview */}
-            <div style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid var(--admin-border)', aspectRatio: '16/10' }}>
-              <img src={normalizeImageUrl(panel.image.url)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          <div className="flex-1 overflow-y-auto p-8 space-y-8">
+            <div className="rounded-xl overflow-hidden border border-[var(--color-pale)] aspect-[4/3] bg-[var(--color-light-cream)] shadow-sm">
+              <img src={normalizeImageUrl(panel.image.url)} alt="" className="w-full h-full object-cover" />
             </div>
 
-            {/* Set as Cover */}
-            <div>
-              <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--admin-muted)', textTransform: 'uppercase', letterSpacing: '0.12em', marginBottom: 8 }}>Event Thumbnail</p>
-              <button
-                className="btn-primary"
+            <div className="space-y-4">
+              <label className="text-[12px] font-bold text-[var(--color-muted)] uppercase tracking-widest block">Quick Actions</label>
+              <Button
+                variant="primary"
                 onClick={handleSetCover}
-                disabled={settingCover}
-                style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 13, background: 'var(--admin-text)', color: '#fff' }}
+                loading={settingCover}
+                className="w-full justify-center"
+                icon={<LayoutGrid size={18} />}
               >
-                {settingCover ? <Icon.Spinner /> : <Icon.Eye />}
-                {settingCover ? 'Setting...' : 'Set as Event Cover'}
-              </button>
-            </div>
-
-            {/* Replace */}
-            <div>
-              <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--admin-muted)', textTransform: 'uppercase', letterSpacing: '0.12em', marginBottom: 8 }}>Replace Image</p>
-              <button
-                className="btn-secondary"
+                Set as Collection Cover
+              </Button>
+              <Button
+                variant="ghost"
                 onClick={() => fileRef.current?.click()}
-                disabled={replacing}
-                style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 13 }}
+                loading={replacing}
+                className="w-full justify-center"
+                icon={<RefreshCw size={18} />}
               >
-                {replacing ? <Icon.Spinner /> : <Icon.Refresh />}
-                {replacing ? 'Replacing…' : 'Choose New File'}
-              </button>
-              <input ref={fileRef} type="file" accept="image/*" onChange={(e) => handleReplace(e.target.files)} style={{ display: 'none' }} />
+                Replace Media File
+              </Button>
+              <input ref={fileRef} type="file" accept="image/*" onChange={(e) => handleReplace(e.target.files)} className="hidden" />
             </div>
 
-            {/* Alt text */}
-            <div>
-              <label className="field-label">Alt Text</label>
-              <input
-                className="field-input"
+            <div className="space-y-4 border-t border-[var(--color-pale)] pt-8">
+              <FormField
+                label="Caption / Alt Text"
+                as="textarea"
+                rows={4}
                 value={altText}
                 onChange={(e) => setAltText(e.target.value)}
-                placeholder="Describe this image…"
+                placeholder="Describe this photo for accessibility..."
               />
-              <button
-                className="btn-primary"
+              <Button
+                variant="primary"
                 onClick={handleSaveAlt}
-                disabled={saving}
-                style={{ width: '100%', marginTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 13 }}
+                loading={saving}
+                className="w-full justify-center"
+                icon={<Save size={18} />}
               >
-                {saving ? <Icon.Spinner /> : <Icon.Save />}
-                {saving ? 'Saving…' : 'Save Alt Text'}
-              </button>
+                Save Metadata
+              </Button>
             </div>
           </div>
         )}
@@ -846,11 +590,9 @@ function EditPanel({
   );
 }
 
-/* ─── Edition Bento Card ─────────────────────────────────────── */
+/* ─── Edition Card ───────────────────────────────────────────── */
 function EditionCard({
   ed,
-  index,
-  totalEditions,
   selection,
   onToggleSelect,
   onExitSelect,
@@ -866,16 +608,14 @@ function EditionCard({
   onDrop,
   draggingId,
 }: {
-  ed: Edition;
-  index: number;
-  totalEditions: number;
+  ed: GalleryEdition;
   selection: SelectionState | null;
   onToggleSelect: (imgId: string) => void;
   onExitSelect: () => void;
   onEnterSelect: (editionId: string, firstId: string) => void;
   onOpenImage: (img: GalleryImage, editionId: string) => void;
   onUploadTo: (id: string) => void;
-  onEdit: (ed: Edition) => void;
+  onEdit: (ed: GalleryEdition) => void;
   onDelete: (id: string) => void;
   onBulkDelete: () => void;
   onBulkMove: () => void;
@@ -887,6 +627,7 @@ function EditionCard({
   const isSelectMode = selection?.editionId === ed.id;
   const selectedCount = isSelectMode ? selection!.imageIds.size : 0;
   const isDragging = draggingId === ed.id;
+  const images = ed.images || [];
 
   return (
     <div
@@ -894,120 +635,82 @@ function EditionCard({
       onDragStart={() => onDragStart(ed.id)}
       onDragOver={(e) => onDragOver(e, ed.id)}
       onDrop={() => onDrop(ed.id)}
-      className="transition-all duration-300"
-      style={{
-        background: 'var(--admin-panel)',
-        border: '1px solid var(--admin-border)',
-        borderRadius: 20,
-        overflow: 'hidden',
-        opacity: isDragging ? 0.4 : 1,
-        boxShadow: isDragging ? 'none' : '0 10px 30px -10px rgba(0,0,0,0.08), 0 4px 10px -5px rgba(0,0,0,0.03)',
-        display: 'flex',
-        flexDirection: 'column',
-        height: 'fit-content',
-        maxHeight: 600,
-      }}
+      className={`bg-[var(--color-white)] border rounded-2xl overflow-hidden transition-all duration-300 flex flex-col h-[520px] ${
+        isDragging ? 'opacity-30 scale-95' : 'border-[var(--color-pale)] shadow-sm hover:shadow-md'
+      }`}
     >
-      {/* Card header */}
-      <div style={{
-        padding: '12px 16px',
-        borderBottom: '1px solid var(--admin-border)',
-        display: 'flex',
-        alignItems: 'center',
-        gap: 10,
-      }}>
-        {/* Grip */}
-        <div style={{ cursor: 'grab', color: 'var(--admin-muted)', flexShrink: 0 }} title="Drag to reorder">
-          <Icon.Grip />
+      <div className="p-4 border-b border-[var(--color-pale)] flex items-center gap-3">
+        <div className="cursor-grab text-[var(--color-muted)] hover:text-[var(--color-dark)] transition-colors">
+          <GripVertical size={20} />
         </div>
 
-        {/* Meta */}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--admin-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ed.title}</span>
-            <span style={{
-              fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 20,
-              background: ed.isPublished ? 'rgba(4,120,87,0.1)' : 'var(--admin-border)',
-              color: ed.isPublished ? '#047857' : 'var(--admin-muted)',
-              letterSpacing: '0.05em',
-              display: 'flex', alignItems: 'center', gap: 3,
-            }}>
-              {ed.isPublished ? <Icon.Eye /> : <Icon.EyeOff />}
-              {ed.isPublished ? 'Live' : 'Draft'}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 mb-0.5">
+            <span className="font-bold text-[14px] text-[var(--color-dark)] truncate">{ed.title}</span>
+            <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+              ed.isPublished ? 'bg-[var(--color-success)]/10 text-[var(--color-success)]' : 'bg-[var(--color-pale)] text-[var(--color-muted)]'
+            }`}>
+              {ed.isPublished ? 'Published' : 'Draft'}
             </span>
           </div>
-          <p style={{ fontSize: 11, color: 'var(--admin-muted)', margin: '2px 0 0' }}>
-            {ed.images.length} image{ed.images.length !== 1 ? 's' : ''}{ed.date ? ` · ${ed.date}` : ''}
+          <p className="text-[11px] text-[var(--color-muted)] m-0">
+            {images.length} photos {ed.date ? `• ${ed.date}` : ''}
           </p>
         </div>
 
-        {/* Action buttons */}
-        <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+        <div className="flex gap-1.5">
           {isSelectMode ? (
             <>
               {selectedCount > 0 && (
                 <>
-                  <button className="mm-icon-btn mm-icon-btn--danger" onClick={onBulkDelete} title={`Delete ${selectedCount} selected`}><Icon.Trash /></button>
-                  <button className="mm-icon-btn" onClick={onBulkMove} title="Move selected to another event"><Icon.Move /></button>
+                  <button onClick={onBulkDelete} className="p-1.5 text-[var(--color-alert)] hover:bg-[var(--color-alert)]/10 rounded-lg transition-colors"><Trash2 size={16} /></button>
+                  <button onClick={onBulkMove} className="p-1.5 text-[var(--color-tan)] hover:bg-[var(--color-tan)]/10 rounded-lg transition-colors"><Move size={16} /></button>
                 </>
               )}
-              <button className="mm-icon-btn" onClick={onExitSelect} title="Exit selection mode"><Icon.X /></button>
+              <button onClick={onExitSelect} className="p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-pale)] rounded-lg transition-colors"><X size={16} /></button>
             </>
           ) : (
             <>
-              <button className="mm-icon-btn" onClick={() => onUploadTo(ed.id)} title="Upload images"><Icon.CloudPlus /></button>
-              <button className="mm-icon-btn" onClick={() => ed.images.length && onEnterSelect(ed.id, ed.images[0].id)} title="Select images" style={{ opacity: ed.images.length ? 1 : 0.3 }}><Icon.SquareCheck /></button>
-              <button className="mm-icon-btn" onClick={() => onEdit(ed)} title="Edit event"><Icon.Edit /></button>
-              <button className="mm-icon-btn mm-icon-btn--danger" onClick={() => onDelete(ed.id)} title="Delete event"><Icon.Trash /></button>
+              <button onClick={() => onUploadTo(ed.id)} className="p-1.5 text-[var(--color-tan)] hover:bg-[var(--color-tan)]/10 rounded-lg transition-colors" title="Upload"><UploadCloud size={16} /></button>
+              <button onClick={() => { if (images[0]) onEnterSelect(ed.id, images[0].id); }} className={`p-1.5 text-[var(--color-tan)] hover:bg-[var(--color-tan)]/10 rounded-lg transition-colors ${!images.length ? 'opacity-30' : ''}`} title="Select"><Check size={16} /></button>
+              <button onClick={() => onEdit(ed)} className="p-1.5 text-[var(--color-muted)] hover:bg-[var(--color-pale)] rounded-lg transition-colors" title="Edit"><Edit size={16} /></button>
+              <button onClick={() => onDelete(ed.id)} className="p-1.5 text-[var(--color-alert)] hover:bg-[var(--color-alert)]/10 rounded-lg transition-colors" title="Delete"><Trash2 size={16} /></button>
             </>
           )}
         </div>
       </div>
 
-      {/* Bulk selection indicator */}
       {isSelectMode && (
-        <div style={{ padding: '6px 16px', background: 'rgba(122,204,122,0.08)', borderBottom: '1px solid var(--admin-border)', fontSize: 12, color: 'var(--admin-accent)', fontWeight: 600 }}>
-          {selectedCount} of {ed.images.length} selected — tap images to toggle
+        <div className="px-4 py-2 bg-[var(--color-light-cream)] border-b border-[var(--color-pale)] text-[11px] font-bold text-[var(--color-tan)] uppercase tracking-wider">
+          {selectedCount} selected / {images.length} total
         </div>
       )}
 
-      {/* Image grid (windowed) */}
-      {ed.images.length > 0 ? (
-        <div style={{
-          padding: 16,
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(64px, 1fr))',
-          gap: 8,
-          overflowY: 'auto',
-          flex: 1,
-        }}>
-          {ed.images.map((img) => (
-            <VirtualImage
-              key={img.id}
-              img={img}
-              isSelected={isSelectMode && (selection?.imageIds.has(img.id) ?? false)}
-              inSelectMode={isSelectMode}
-              isCover={img.url === ed.coverUrl}
-              onSelect={onToggleSelect}
-              onOpen={(i) => onOpenImage(i, ed.id)}
-            />
-          ))}
-        </div>
-      ) : (
-        <div
-          onClick={() => onUploadTo(ed.id)}
-          style={{
-            padding: '32px 20px',
-            textAlign: 'center',
-            cursor: 'pointer',
-          }}
-        >
-          <div style={{ color: 'var(--admin-muted)', marginBottom: 6, display: 'flex', justifyContent: 'center' }}>
-            <Icon.CloudPlus />
+      <div className="flex-1 overflow-y-auto p-4 bg-[var(--color-light-cream)]/30">
+        {images.length > 0 ? (
+          <div className="grid grid-cols-3 gap-3">
+            {images.map((img) => (
+              <VirtualImage
+                key={img.id}
+                img={img}
+                isSelected={isSelectMode && (selection?.imageIds.has(img.id) ?? false)}
+                inSelectMode={isSelectMode}
+                isCover={img.url === ed.coverUrl}
+                onSelect={onToggleSelect}
+                onOpen={(i) => onOpenImage(i, ed.id)}
+              />
+            ))}
           </div>
-          <p style={{ fontSize: 12, color: 'var(--admin-muted)', margin: 0 }}>Click to upload photos</p>
-        </div>
-      )}
+        ) : (
+          <div 
+            onClick={() => onUploadTo(ed.id)}
+            className="h-full flex flex-col items-center justify-center border-2 border-dashed border-[var(--color-pale)] rounded-xl cursor-pointer hover:border-[var(--color-tan)] transition-colors group"
+          >
+            <ImageIcon size={24} className="text-[var(--color-muted)] group-hover:text-[var(--color-tan)] transition-colors mb-2" />
+            <p className="text-[12px] text-[var(--color-muted)] group-hover:text-[var(--color-tan)] transition-colors font-medium">Empty collection</p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -1020,46 +723,33 @@ function MoveModal({
   onClose,
   onMove,
 }: {
-  modal: MoveModal;
-  editions: Edition[];
+  modal: MoveModalState;
+  editions: GalleryEdition[];
   currentEditionId: string;
   onClose: () => void;
   onMove: (targetId: string) => void;
 }) {
   if (!modal.open) return null;
   return (
-    <div style={{
-      position: 'fixed', inset: 0, zIndex: 1100,
-      background: 'rgba(0,0,0,0.45)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: 16,
-      backdropFilter: 'blur(4px)',
-    }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
-      <div style={{
-        background: 'var(--admin-panel)',
-        border: '1px solid var(--admin-border)',
-        borderRadius: 14,
-        padding: 24,
-        width: '100%',
-        maxWidth: 360,
-        animation: 'mm-slide-up 0.2s ease',
-      }}>
-        <h3 style={{ margin: '0 0 16px', fontSize: 15, fontWeight: 700, color: 'var(--admin-text)' }}>Move to Event</h3>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div className="fixed inset-0 z-[1100] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200" onClick={onClose}>
+      <div 
+        className="bg-[var(--color-white)] border border-[var(--color-pale)] rounded-2xl p-6 w-full max-w-[360px] shadow-2xl animate-in slide-in-from-bottom-4 duration-300"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 className="text-[16px] font-bold text-[var(--color-dark)] uppercase tracking-wider mb-6">Transfer Items</h3>
+        <div className="space-y-2">
           {editions.filter((ed) => ed.id !== currentEditionId).map((ed) => (
             <button
               key={ed.id}
               onClick={() => onMove(ed.id)}
-              className="btn-secondary"
-              style={{ textAlign: 'left', padding: '10px 14px', fontSize: 13 }}
+              className="w-full flex items-center justify-between p-3.5 rounded-xl border border-[var(--color-pale)] hover:border-[var(--color-tan)] hover:bg-[var(--color-light-cream)] transition-all text-left"
             >
-              {ed.title} <span style={{ color: 'var(--admin-muted)', fontSize: 11 }}>({ed.images.length} imgs)</span>
+              <span className="text-[13px] font-bold text-[var(--color-dark)]">{ed.title}</span>
+              <span className="text-[10px] font-bold text-[var(--color-muted)] uppercase tracking-widest">{(ed.images || []).length} photos</span>
             </button>
           ))}
         </div>
-        <button className="btn-secondary" onClick={onClose} style={{ width: '100%', marginTop: 12, fontSize: 13 }}>Cancel</button>
+        <Button variant="ghost" onClick={onClose} className="w-full mt-6">Abort Transfer</Button>
       </div>
     </div>
   );
@@ -1067,54 +757,27 @@ function MoveModal({
 
 /* ─── Main Component ─────────────────────────────────────────── */
 export default function AdminGalleryPage() {
-  const [editions, setEditions] = useState<Edition[]>([]);
+  const { showToast } = useAdminToast();
+  const [editions, setEditions] = useState<GalleryEdition[]>([]);
   const [loading, setLoading] = useState(false);
 
-  // Toasts
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const toastId = useRef(0);
-  const toast = useCallback((text: string, type: 'ok' | 'err' | 'info' = 'ok') => {
-    const id = ++toastId.current;
-    setToasts((p) => [...p, { id, text, type }]);
-    setTimeout(() => setToasts((p) => p.filter((t) => t.id !== id)), 4000);
-  }, []);
-  const dismissToast = useCallback((id: number) => setToasts((p) => p.filter((t) => t.id !== id)), []);
-
-  // Edition form modal
   const [editionModal, setEditionModal] = useState(false);
-  const [editingEdition, setEditingEdition] = useState<Edition | null>(null);
-
-  // Upload overlay
+  const [editingEdition, setEditingEdition] = useState<GalleryEdition | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadTargetId, setUploadTargetId] = useState<string | null>(null);
-
-  // Edit panel
-  const [editPanel, setEditPanel] = useState<EditPanel>({ open: false, editionId: null, image: null, altText: '', replacing: false });
-
-  // Selection
+  const [editPanel, setEditPanel] = useState<EditPanelState>({ open: false, editionId: null, image: null, altText: '', replacing: false });
   const [selection, setSelection] = useState<SelectionState | null>(null);
-
-  // Move modal
-  const [moveModal, setMoveModal] = useState<MoveModal>({ open: false, targetEditionId: '' });
-
-  // Drag-and-drop reordering
+  const [moveModal, setMoveModal] = useState<MoveModalState>({ open: false, targetEditionId: '' });
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const dragOverId = useRef<string | null>(null);
 
   async function loadEditions() {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/gallery');
-      if (!res.ok) throw new Error('Failed to load');
-      const data = await res.json();
-      const mapped: Edition[] = data.editions ?? (data.items ?? []).map((item: any) => ({
-        id: item.id, title: item.title, slug: item.slug ?? toSlug(item.title),
-        description: item.description, date: item.date, coverUrl: item.image ?? item.imageUrl,
-        images: item.images ?? [], isPublished: item.isPublished ?? true,
-      }));
-      setEditions(mapped);
+      const data = await getGalleryEditions();
+      setEditions(data as unknown as GalleryEdition[]);
     } catch {
-      toast('Failed to load editions.', 'err');
+      showToast('Failed to load gallery editions.', 'error');
     } finally {
       setLoading(false);
     }
@@ -1122,7 +785,6 @@ export default function AdminGalleryPage() {
 
   useEffect(() => { loadEditions(); }, []);
 
-  /* ── Drag reorder ── */
   function handleDragStart(id: string) { setDraggingId(id); }
   function handleDragOver(e: React.DragEvent, id: string) {
     e.preventDefault();
@@ -1135,77 +797,46 @@ export default function AdminGalleryPage() {
       const fromIdx = arr.findIndex((e) => e.id === draggingId);
       const toIdx = arr.findIndex((e) => e.id === targetId);
       const [item] = arr.splice(fromIdx, 1);
-      arr.splice(toIdx, 0, item);
+      if (item) arr.splice(toIdx, 0, item);
       return arr;
     });
     setDraggingId(null);
-    toast('Events reordered.', 'info');
-    // Optionally persist order: fetch('/api/admin/gallery/reorder', { method: 'POST', body: JSON.stringify({order}) })
+    showToast('Edition order updated visually.', 'success');
   }
 
-  /* ── Delete edition ── */
   async function handleDeleteEdition(id: string) {
-    if (!confirm('Delete this event and all its images?')) return;
+    if (!window.confirm('Are you sure you want to delete this edition and all its images permanently?')) return;
     try {
-      const res = await fetch(`/api/admin/gallery?id=${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed.');
-      toast('Event deleted.');
+      await deleteGalleryEdition(id);
+      showToast('Edition deleted.', 'success');
       await loadEditions();
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Delete failed.', 'err');
+      showToast(err instanceof Error ? err.message : 'Delete failed.', 'error');
     }
   }
 
-  /* ── Delete image ── */
-  async function handleDeleteImage(editionId: string, imageId: string) {
-    try {
-      const res = await fetch(`/api/admin/gallery/${editionId}/images?imageId=${imageId}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed.');
-      toast('Image removed.');
-      await loadEditions();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Delete failed.', 'err');
-    }
-  }
-
-  /* ── Selection ── */
-  function enterSelect(editionId: string, firstId: string) {
-    setSelection({ editionId, imageIds: new Set([firstId]) });
-  }
-  function exitSelect() { setSelection(null); }
-  function toggleSelect(imgId: string) {
-    setSelection((prev) => {
-      if (!prev) return null;
-      const next = new Set(prev.imageIds);
-      next.has(imgId) ? next.delete(imgId) : next.add(imgId);
-      return { ...prev, imageIds: next };
-    });
-  }
-
-  /* ── Bulk delete ── */
   async function handleBulkDelete() {
     if (!selection || selection.imageIds.size === 0) return;
-    if (!confirm(`Delete ${selection.imageIds.size} image(s)?`)) return;
+    if (!window.confirm(`Permanently delete ${selection.imageIds.size} selected items?`)) return;
     const { editionId, imageIds } = selection;
     let deleted = 0;
-    toast(`Deleting ${imageIds.size} image${imageIds.size !== 1 ? 's' : ''}…`, 'info');
+    showToast(`Processing bulk deletion…`, 'info');
     for (const id of imageIds) {
       try {
         await fetch(`/api/admin/gallery/${editionId}/images?imageId=${id}`, { method: 'DELETE' });
         deleted++;
-      } catch { /* continue */ }
+      } catch { /* skip */ }
     }
-    toast(`${deleted} image${deleted !== 1 ? 's' : ''} deleted.`);
-    exitSelect();
+    showToast(`${deleted} items removed.`, 'success');
+    setSelection(null);
     await loadEditions();
   }
 
-  /* ── Bulk move ── */
   async function handleBulkMove(targetEditionId: string) {
     if (!selection || !targetEditionId) return;
     const { editionId, imageIds } = selection;
-    const imgs = editions.find((e) => e.id === editionId)?.images.filter((i) => imageIds.has(i.id)) ?? [];
-    toast(`Moving ${imageIds.size} image${imageIds.size !== 1 ? 's' : ''}…`, 'info');
+    const imgs = editions.find((e) => e.id === editionId)?.images?.filter((i) => imageIds.has(i.id)) ?? [];
+    showToast(`Transferring ${imageIds.size} items…`, 'info');
     let moved = 0;
     for (const img of imgs) {
       try {
@@ -1215,117 +846,70 @@ export default function AdminGalleryPage() {
         });
         await fetch(`/api/admin/gallery/${editionId}/images?imageId=${img.id}`, { method: 'DELETE' });
         moved++;
-      } catch { /* continue */ }
+      } catch { /* skip */ }
     }
-    toast(`${moved} image${moved !== 1 ? 's' : ''} moved.`);
+    showToast(`Successfully transferred ${moved} items.`, 'success');
     setMoveModal({ open: false, targetEditionId: '' });
-    exitSelect();
+    setSelection(null);
     await loadEditions();
   }
 
-  /* ── Open image panel ── */
-  function openImagePanel(img: GalleryImage, editionId: string) {
-    setEditPanel({ open: true, editionId, image: img, altText: img.caption ?? '', replacing: false });
-  }
-
-  /* ── Responsive bento cols ── */
-  // We use CSS grid with auto-fill so no JS needed.
-
   return (
-    <>
-      {/* ── Keyframes & utility styles ── */}
-      <style>{`
-        @keyframes mm-spin { to { transform: rotate(360deg); } }
-        @keyframes mm-toast-in { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
-        @keyframes mm-slide-up { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:translateY(0); } }
-
-        .mm-icon-btn {
-          display:inline-flex; align-items:center; justify-content:center;
-          width:30px; height:30px; border-radius:8px;
-          border:1px solid var(--admin-border);
-          background:#fff;
-          color:var(--admin-muted);
-          cursor:pointer; transition:all 0.15s;
-          flex-shrink:0;
+    <div className="max-w-[1400px] mx-auto pb-20">
+      <ActionBar
+        title="Gallery Editions"
+        description="Curate and manage your photography collections and event memories."
+        actions={
+          <div className="flex gap-4">
+            <Button
+              variant="ghost"
+              onClick={() => { setEditingEdition(null); setEditionModal(true); }}
+              icon={<Plus size={18} />}
+            >
+              New Edition
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => { setUploadTargetId(null); setUploadOpen(true); }}
+              icon={<UploadCloud size={18} />}
+            >
+              Upload Assets
+            </Button>
+          </div>
         }
-        .mm-icon-btn:hover { background:#f7f3ec; color:var(--admin-text); border-color:var(--admin-text-light); }
-        .mm-icon-btn:disabled { opacity:0.4; cursor:not-allowed; }
-        .mm-icon-btn--danger:hover { background:#fff1f0; color:#c0392b; border-color:#fcc; }
+      />
 
-        .mm-bento {
-          display: grid;
-          grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-          gap: 20px;
-        }
-        @media (max-width: 640px) {
-          .mm-bento {
-            grid-template-columns: 1fr;
-            gap: 16px;
-          }
-        }
-      `}</style>
-
-      {/* ── Page Header (matches Events page pattern) ── */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-8">
-        <div>
-          <p className="text-[11px] font-bold tracking-[0.18em] uppercase text-[var(--admin-accent)] mb-1.5">
-            Management
-          </p>
-          <h1 className="admin-serif text-3xl text-[var(--admin-text)] m-0">Gallery</h1>
-          <p className="text-sm text-[var(--admin-muted)] mt-1.5">
-            Manage photo albums, editions and event images.
-          </p>
-        </div>
-        <div className="flex gap-3">
-          <button
-            className="btn-secondary"
-            onClick={() => { setEditingEdition(null); setEditionModal(true); }}
-          >
-            + New Event
-          </button>
-          <button
-            className="btn-primary"
-            onClick={() => { setUploadTargetId(null); setUploadOpen(true); }}
-          >
-            Upload Images
-          </button>
-        </div>
-      </div>
-
-      {/* ── Loading ── */}
       {loading ? (
-        <div style={{ padding: '60px 0', textAlign: 'center', color: 'var(--admin-muted)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-          <Icon.Spinner />
-          <p style={{ fontSize: 13 }}>Loading events…</p>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8 mt-12">
+          {[1,2,3,4].map(n => (
+            <div key={n} className="h-[520px] bg-[var(--color-pale)] rounded-2xl animate-pulse" />
+          ))}
         </div>
       ) : editions.length === 0 ? (
-          <div className="empty-state">
-            <div style={{ fontSize: 40, marginBottom: 12 }}>🖼️</div>
-            <p className="font-bold text-[var(--admin-text)] m-0 mb-1">No events yet</p>
-            <p className="text-sm text-[var(--admin-muted)] m-0 mb-4">Create an event to start uploading photos.</p>
-            <button className="btn-primary inline-flex items-center gap-2" onClick={() => { setEditingEdition(null); setEditionModal(true); }}>
-              <Icon.Plus /> New Event
-            </button>
+        <div className="flex flex-col items-center justify-center p-24 bg-[var(--color-light-cream)] border-2 border-dashed border-[var(--color-pale)] rounded-[32px] mt-12 text-center">
+          <div className="w-20 h-20 rounded-full bg-white flex items-center justify-center text-[var(--color-tan)] shadow-sm mb-6">
+            <ImageIcon size={40} />
           </div>
+          <h2 className="text-[20px] font-bold text-[var(--color-dark)] m-0">No Gallery Editions</h2>
+          <p className="text-[14px] text-[var(--color-muted)] mt-2 mb-8 max-w-[320px]">Your photography collections will appear here. Start by creating your first edition.</p>
+          <Button variant="primary" onClick={() => { setEditingEdition(null); setEditionModal(true); }} icon={<Plus size={18} />}>Create First Edition</Button>
+        </div>
       ) : (
-        /* ── Bento Grid ── */
-        <div className="mm-bento">
-          {editions.map((ed, index) => (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8 mt-12">
+          {editions.map((ed) => (
             <EditionCard
               key={ed.id}
               ed={ed}
-              index={index}
-              totalEditions={editions.length}
               selection={selection}
-              onToggleSelect={toggleSelect}
-              onExitSelect={exitSelect}
-              onEnterSelect={enterSelect}
-              onOpenImage={openImagePanel}
+              onToggleSelect={(id) => setSelection(p => p ? { ...p, imageIds: new Set(p.imageIds).has(id) ? (p.imageIds.delete(id), new Set(p.imageIds)) : new Set(p.imageIds).add(id) && new Set(p.imageIds) } : null)}
+              onExitSelect={() => setSelection(null)}
+              onEnterSelect={(eid, fid) => setSelection({ editionId: eid, imageIds: new Set([fid]) })}
+              onOpenImage={(img, eid) => setEditPanel({ open: true, editionId: eid, image: img, altText: img.caption ?? '', replacing: false })}
               onUploadTo={(id) => { setUploadTargetId(id); setUploadOpen(true); }}
               onEdit={(ed) => { setEditingEdition(ed); setEditionModal(true); }}
               onDelete={handleDeleteEdition}
               onBulkDelete={handleBulkDelete}
-              onBulkMove={() => selection && setMoveModal({ open: true, targetEditionId: '' })}
+              onBulkMove={() => setMoveModal({ open: true, targetEditionId: '' })}
               onDragStart={handleDragStart}
               onDragOver={handleDragOver}
               onDrop={handleDrop}
@@ -1335,13 +919,12 @@ export default function AdminGalleryPage() {
         </div>
       )}
 
-      {/* ── Modals & Panels ── */}
       <EditionFormModal
         open={editionModal}
         editingEdition={editingEdition}
         onClose={() => setEditionModal(false)}
         onSaved={loadEditions}
-        toast={toast}
+        toast={showToast}
       />
 
       <UploadOverlay
@@ -1350,14 +933,14 @@ export default function AdminGalleryPage() {
         defaultEditionId={uploadTargetId}
         onClose={() => setUploadOpen(false)}
         onUploaded={loadEditions}
-        toast={toast}
+        toast={showToast}
       />
 
       <EditPanel
         panel={editPanel}
-        onClose={() => setEditPanel((p) => ({ ...p, open: false }))}
+        onClose={() => setEditPanel(p => ({ ...p, open: false }))}
         onUpdated={loadEditions}
-        toast={toast}
+        toast={showToast}
       />
 
       <MoveModal
@@ -1368,8 +951,34 @@ export default function AdminGalleryPage() {
         onMove={handleBulkMove}
       />
 
-      {/* ── Toast Stack ── */}
-      <ToastStack toasts={toasts} dismiss={dismissToast} />
-    </>
+      <style jsx global>{`
+        .field-input-v2 {
+          background: white;
+          border: 1.5px solid var(--color-pale);
+          border-radius: 12px;
+          padding: 10px 14px;
+          font-size: 14px;
+          color: var(--color-dark);
+          transition: all 0.2s;
+        }
+        .field-input-v2:focus {
+          border-color: var(--color-tan);
+          outline: none;
+          box-shadow: 0 0 0 4px var(--color-light-cream);
+        }
+      `}</style>
+    </div>
+  );
+}
+
+function ToggleSwitch({ checked, onChange }: { checked: boolean, onChange: (v: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onChange(!checked)}
+      className={`w-11 h-6 rounded-full relative transition-colors duration-200 ${checked ? 'bg-[var(--color-tan)]' : 'bg-[var(--color-pale)]'}`}
+    >
+      <div className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform duration-200 ${checked ? 'translate-x-5' : 'translate-x-0'} shadow-sm`} />
+    </button>
   );
 }

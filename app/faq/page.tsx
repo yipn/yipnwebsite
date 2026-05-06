@@ -8,6 +8,8 @@ import {
   FaSearch, FaChevronDown, FaThumbsUp, FaThumbsDown 
 } from 'react-icons/fa';
 
+import { getFAQs } from '@/lib/admin/actions/faq';
+
 // ─── Scroll-reveal hook ──────────────────────────────────────────────────────
 function useReveal() {
   useEffect(() => {
@@ -32,8 +34,10 @@ function useReveal() {
 
 type FAQ = {
   id: string;
-  q: string;
-  a: string;
+  question: string;
+  answer: string;
+  category: string;
+  order: number;
 };
 
 type Category = {
@@ -41,88 +45,6 @@ type Category = {
   title: string;
   faqs: FAQ[];
 };
-
-const FAQ_DATA: Category[] = [
-  {
-    id: "general",
-    title: "General Questions",
-    faqs: [
-      {
-        id: "what-is-yipn",
-        q: "What is Yoga in the Park Nairobi?",
-        a: "Yoga in the Park Nairobi (YIPN) is a community-driven wellness movement that brings transformative yoga, mindfulness, and community experiences to the heart of Nairobi's most beautiful green spaces."
-      },
-      {
-        id: "skill-level",
-        q: "Do I need to be 'good' at yoga to join?",
-        a: "Not at all! Our classes are specifically designed to be inclusive and accessible to everyone, regardless of flexibility or experience level. Our instructors provide multiple variations for every pose."
-      },
-      {
-        id: "age-limit",
-        q: "Is there an age limit for participants?",
-        a: "Absolutely not! We welcome wellness seekers of all ages. However, children under the age of 14 must be accompanied by an adult."
-      }
-    ]
-  },
-  {
-    id: "bookings",
-    title: "Classes & Bookings",
-    faqs: [
-      {
-        id: "how-to-book",
-        q: "How do I book a session?",
-        a: "You can book through our 'Events & Tickets' page. We use various platform partners like KenyaBuzz or direct booking links for our sessions. Always check our official channels for the most current links."
-      },
-      {
-        id: "pay-at-gate",
-        q: "Can I pay at the gate?",
-        a: "While we sometimes allow walk-ins, we highly recommend booking in advance as our sessions often reach capacity, and early bookings help us plan for better spatial distribution."
-      },
-      {
-        id: "cancellation",
-        q: "What is your cancellation policy?",
-        a: "Cancellations made 24 hours before the session are usually eligible for a credit to a future class. Unfortunately, we cannot offer refunds for late cancellations or no-shows."
-      }
-    ]
-  },
-  {
-    id: "logistics",
-    title: "Logistics & Preparation",
-    faqs: [
-      {
-        id: "what-to-bring",
-        q: "What should I bring to my first session?",
-        a: "You should bring a yoga mat, a water bottle, a small towel, and wear comfortable, breathable clothing. We also recommend sunscreen and a jacket for unpredictable Nairobi weather."
-      },
-      {
-        id: "location",
-        q: "Where do sessions usually take place?",
-        a: "Our sessions take place in various scenic outdoor locations around Nairobi. Exact locations and pin directions are provided in your booking confirmation and on our social media pages."
-      },
-      {
-        id: "rain",
-        q: "What happens if it rains during an outdoor event?",
-        a: "If bad weather is expected, we will notify you at least 2 hours before the session start time via email or WhatsApp. In case of cancellation, you will receive a credit for a future class."
-      }
-    ]
-  },
-  {
-    id: "community",
-    title: "Community & Others",
-    faqs: [
-      {
-        id: "become-instructor",
-        q: "How can I become an instructor with YIPN?",
-        a: "We are always looking for passionate, certified instructors to join our guide network. Please reach out to us via our Contact page with your bio and certifications."
-      },
-      {
-        id: "private-sessions",
-        q: "Do you offer private or corporate sessions?",
-        a: "Yes! We offer customized wellness experiences for corporate teams, private groups, and events. Please contact us directly for a tailored proposal."
-      }
-    ]
-  }
-];
 
 function FAQItem({ faq }: { faq: FAQ }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -138,17 +60,17 @@ function FAQItem({ faq }: { faq: FAQ }) {
         aria-expanded={isOpen}
       >
         <span className={`text-lg font-bold transition-colors duration-300 ${isOpen ? 'text-[var(--color-tan)]' : 'text-[var(--color-dark)] group-hover:text-[var(--color-tan)]'}`}>
-          {faq.q}
+          {faq.question}
         </span>
-        <div className={`flex-shrink-0 ml-4 w-8 h-8 rounded-full bg-[var(--color-cream)] flex items-center justify-center transition-all duration-300 ${isOpen ? 'bg-[var(--color-tan)] text-white rotate-180' : 'text-[var(--color-tan)] group-hover:bg-[var(--color-tan)] group-hover:text-white'}`}>
-          <FaChevronDown className={`text-sm transition-transform duration-300 ${isOpen ? 'rotate-0' : 'rotate-0'}`} />
+        <div className={`flex-shrink-0 ml-4 w-8 h-8 rounded-full bg-[var(--color-cream)] flex items-center justify-center transition-all duration-300 ${isOpen ? 'bg-[var(--color-tan)] text-white' : 'text-[var(--color-tan)] group-hover:bg-[var(--color-tan)] group-hover:text-white'}`}>
+          <FaChevronDown className={`text-sm transition-transform duration-300 ${isOpen ? 'rotate-180' : 'rotate-0'}`} />
         </div>
       </button>
       <div 
         className={`overflow-hidden transition-all duration-500 ease-in-out ${isOpen ? 'max-h-[800px] opacity-100 mb-6' : 'max-h-0 opacity-0'}`}
       >
         <div className="pt-2 text-[var(--color-muted)] leading-relaxed text-lg space-y-5">
-          <p className="border-l-4 border-[var(--color-tan)]/30 pl-6">{faq.a}</p>
+          <p className="border-l-4 border-[var(--color-tan)]/30 pl-6">{faq.answer}</p>
           <div className="flex items-center gap-6 pt-6 border-t border-[var(--color-pale)]/50">
             <span className="text-[10px] uppercase tracking-widest font-black opacity-40">Was this helpful?</span>
             <div className="flex items-center gap-4">
@@ -167,21 +89,53 @@ function FAQItem({ faq }: { faq: FAQ }) {
 }
 
 export default function FaqPage() {
+  const [faqs, setFaqs] = useState<FAQ[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useReveal();
 
+  useEffect(() => {
+    async function load() {
+      try {
+        const data = await getFAQs();
+        setFaqs(data as FAQ[]);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, []);
+
+  const categories = useMemo(() => {
+    const map = new Map<string, FAQ[]>();
+    faqs.forEach(f => {
+      const cat = f.category || 'General';
+      if (!map.has(cat)) map.set(cat, []);
+      map.get(cat)!.push(f);
+    });
+    
+    return Array.from(map.entries()).map(([name, items]) => ({
+      id: name.toLowerCase().replace(/\s+/g, '-'),
+      title: name,
+      faqs: items.sort((a, b) => (a.order || 0) - (b.order || 0))
+    }));
+  }, [faqs]);
+
   const filteredData = useMemo(() => {
-    if (!searchQuery) return FAQ_DATA;
-    return FAQ_DATA.map(cat => ({
+    if (!searchQuery) return categories;
+    const q = searchQuery.toLowerCase();
+    return categories.map(cat => ({
       ...cat,
       faqs: cat.faqs.filter(faq => 
-        faq.q.toLowerCase().includes(searchQuery.toLowerCase()) || 
-        faq.a.toLowerCase().includes(searchQuery.toLowerCase())
+        faq.question.toLowerCase().includes(q) || 
+        faq.answer.toLowerCase().includes(q)
       )
     })).filter(cat => cat.faqs.length > 0);
-  }, [searchQuery]);
+  }, [categories, searchQuery]);
 
   return (
     <div className="w-full min-h-screen bg-[var(--color-cream)]">
@@ -218,7 +172,7 @@ export default function FaqPage() {
             <input 
               type="text" 
               placeholder="Search for questions..." 
-              className="w-full pl-16 pr-8 py-6 rounded-[2rem] bg-white border-2 border-transparent focus:border-[var(--color-tan)] text-[var(--color-dark)] text-lg placeholder-[var(--color-muted)] transition-all outline-none"
+              className="w-full pl-16 pr-8 py-6 rounded-full bg-white border-2 border-transparent focus:border-[var(--color-tan)] text-[var(--color-dark)] text-lg placeholder-[var(--color-muted)] transition-all outline-none shadow-xl"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -241,7 +195,7 @@ export default function FaqPage() {
                   All Questions
                   <div className={`w-1.5 h-1.5 rounded-full bg-[var(--color-tan)] transition-opacity ${!activeCategory ? 'opacity-100' : 'opacity-0'}`} />
                 </button>
-                {FAQ_DATA.map(cat => (
+                {categories.map(cat => (
                   <button 
                     key={cat.id}
                     onClick={() => {
@@ -256,10 +210,10 @@ export default function FaqPage() {
                 ))}
               </nav>
 
-              <div className="p-8 rounded-[2.5rem] bg-[var(--color-light-cream)] border border-[var(--color-pale)] shadow-sm">
+              <div className="p-8 rounded-3xl bg-[var(--color-light-cream)] border border-[var(--color-pale)] shadow-sm">
                 <h4 className="font-bold text-[var(--color-dark)] mb-3">Can't find it?</h4>
                 <p className="text-sm text-[var(--color-muted)] leading-relaxed mb-6">Our community support is here to help with any specifics.</p>
-                <Link href="/contact" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[var(--color-dark)] text-white text-sm font-bold hover:bg-[var(--color-tan)] transition-all">
+                <Link href="/contact" className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full bg-[var(--color-dark)] text-white text-sm font-bold hover:bg-[var(--color-tan)] transition-all shadow-md">
                   Contact Us
                 </Link>
               </div>
@@ -287,20 +241,23 @@ export default function FaqPage() {
                 }
               </div>
             ) : (
-              <div className="text-center py-32 bg-white/30 rounded-[3rem] border-2 border-dashed border-[var(--color-pale)]">
+              <div className="text-center py-32 bg-white/30 rounded-[2.5rem] border-2 border-dashed border-[var(--color-pale)]">
                 <h3 className="text-2xl font-bold text-[var(--color-dark)] mb-4">No results found</h3>
                 <p className="text-[var(--color-muted)] mb-10">We couldn't find anything matching your search query.</p>
                 <button 
-                  onClick={() => setSearchQuery('')}
-                  className="px-8 py-3 rounded-full bg-[var(--color-tan)] text-white font-bold"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setActiveCategory(null);
+                  }}
+                  className="px-8 py-3 rounded-full bg-[var(--color-tan)] text-white font-bold hover:bg-[var(--color-dark)] transition-all shadow-lg"
                 >
-                  Clear Search
+                  Clear all filters
                 </button>
               </div>
             )}
             
             {/* Trust Banner */}
-            <div data-reveal className="mt-32 p-12 lg:p-16 rounded-[4rem] bg-[var(--color-tan)] text-white relative overflow-hidden group">
+            <div data-reveal className="mt-32 p-12 lg:p-16 rounded-[3rem] bg-[var(--color-tan)] text-white relative overflow-hidden group shadow-2xl">
               <div className="absolute bottom-0 right-0 w-80 h-80 bg-white/10 rounded-full translate-y-1/2 translate-x-1/2 blur-3xl" />
               <div className="relative z-10 flex flex-col md:flex-row items-center gap-10">
                 <div className="flex-1 space-y-4 text-center md:text-left">

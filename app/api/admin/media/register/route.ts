@@ -33,7 +33,8 @@ export async function POST(req: NextRequest) {
       });
       editionId = newEdition.id;
     } else {
-      editionId = editionsSnap.docs[0].id;
+      const firstDoc = editionsSnap.docs[0];
+      editionId = firstDoc ? firstDoc.id : '';
     }
 
     // 2. Add the image to this edition

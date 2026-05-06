@@ -21,6 +21,9 @@ export async function GET(
     }
 
     const doc = snap.docs[0];
+    if (!doc) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
     const data = doc.data();
     const imagesSnap = await adminDb
       .collection('galleryEditions')

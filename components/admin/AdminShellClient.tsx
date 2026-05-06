@@ -1,201 +1,515 @@
 'use client';
 
 import Link from 'next/link';
-import { ReactNode, useMemo, useState, useEffect } from 'react';
+import { ReactNode, useState, useEffect, useCallback, useMemo } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { 
-  LayoutDashboard, 
-  Image as ImageIcon, 
-  CalendarDays, 
-  Dumbbell, 
-  CreditCard, 
-  FileText, 
-  ShoppingBag, 
-  Mail, 
-  ChevronDown, 
+import '@/app/admin/admin.css';
+import {
+  LayoutDashboard,
+  Home,
+  FileText,
+  Image as ImageIcon,
+  Settings2,
+  ShoppingBag,
+  Dumbbell,
+  CalendarDays,
+  CreditCard,
+  Mail,
+  ChevronRight,
   Menu,
-  Layout,
-  Layers,
   X,
   ExternalLink,
-  LogOut
+  LogOut,
+  Bell,
+  Settings,
+  HelpCircle,
 } from 'lucide-react';
+import {
+  NAV_STATE_KEY,
+  DEFAULT_NAV_STATE,
+  SESSION_TIMEOUT_MS,
+  SESSION_WARN_MS,
+} from '@/lib/admin/constants';
 
-const NAV = [
-  { href: '/admin/dashboard', label: 'Overview', icon: LayoutDashboard },
-  { href: '/admin/shop', label: 'Merchandise', icon: ShoppingBag },
-  { href: '/admin/events', label: 'Events', icon: CalendarDays },
-  { href: '/admin/classes', label: 'Classes', icon: Dumbbell },
-  { href: '/admin/media', label: 'Media Library', icon: Layers },
-  { href: '/admin/gallery', label: 'Gallery', icon: ImageIcon },
-  { href: '/admin/blog', label: 'Blog', icon: FileText },
-  { href: '/admin/newsletter', label: 'Newsletter', icon: Mail },
-];
+// ─── Navigation Tree ──────────────────────────────────────────
 
-const PAYMENTS_NAV = [
-  { href: '/admin/payments/merchandise', label: 'Merchandise' },
-  { href: '/admin/payments/tickets', label: 'Tickets' },
-  { href: '/admin/payments/classes', label: 'Classes' },
-];
-
-function getSectionLabel(pathname: string) {
-  if (pathname.includes('/payments/')) return 'Payments';
-  const current = NAV.find((item) => pathname.startsWith(item.href));
-  return current?.label ?? 'Admin Dashboard';
+interface NavChild {
+  label: string;
+  href: string;
 }
+
+interface NavItem {
+  label: string;
+  href: string;
+  icon: React.ElementType;
+  children?: NavChild[];
+}
+
+interface NavGroup {
+  label: string;
+  key: 'content' | 'commerce' | 'engagement';
+  items: NavItem[];
+}
+
+const STANDALONE_TOP: NavItem[] = [
+  { label: 'Overview', href: '/admin/dashboard', icon: LayoutDashboard },
+];
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    label: 'CONTENT',
+    key: 'content',
+    items: [
+      {
+        label: 'Settings & Media',
+        href: '/admin/media',
+        icon: Settings2,
+        children: [
+          { label: 'Home Page Assets', href: '/admin/media?tab=home' },
+          { label: 'Classes Page Assets', href: '/admin/media?tab=classes' },
+          { label: 'Announcement Bar', href: '/admin/media?tab=announcement' },
+        ],
+      },
+      {
+        label: 'Blog',
+        href: '/admin/blog',
+        icon: FileText,
+      },
+      {
+        label: 'Gallery',
+        href: '/admin/gallery',
+        icon: ImageIcon,
+      },
+      {
+        label: 'F.A.Q.',
+        href: '/admin/faq',
+        icon: HelpCircle,
+      },
+    ],
+  },
+  {
+    label: 'COMMERCE',
+    key: 'commerce',
+    items: [
+      {
+        label: 'Shop',
+        href: '/admin/shop',
+        icon: ShoppingBag,
+      },
+      {
+        label: 'Classes',
+        href: '/admin/classes',
+        icon: Dumbbell,
+      },
+      {
+        label: 'Events',
+        href: '/admin/events',
+        icon: CalendarDays,
+      },
+      {
+        label: 'Payments',
+        href: '/admin/payments/tickets',
+        icon: CreditCard,
+        children: [
+          { label: 'Tickets', href: '/admin/payments/tickets' },
+          { label: 'Merchandise', href: '/admin/payments/merchandise' },
+          { label: 'Classes', href: '/admin/payments/classes' },
+        ],
+      },
+    ],
+  },
+  {
+    label: 'ENGAGEMENT',
+    key: 'engagement',
+    items: [
+      {
+        label: 'Newsletter',
+        href: '/admin/newsletter',
+        icon: Mail,
+      },
+    ],
+  },
+];
+
+const STANDALONE_BOTTOM: NavItem[] = [];
+
+// ─── Breadcrumb ───────────────────────────────────────────────
+
+function getBreadcrumb(pathname: string): { group: string; page: string } {
+  for (const group of NAV_GROUPS) {
+    for (const item of group.items) {
+      if (pathname.startsWith(item.href.split('?')[0] ?? '')) {
+        return { group: group.label, page: item.label };
+      }
+    }
+  }
+  if (pathname.startsWith('/admin/settings')) {
+    return { group: '', page: 'Settings' };
+  }
+  return { group: '', page: 'Overview' };
+}
+
+// ─── Component ────────────────────────────────────────────────
 
 export default function AdminShellClient({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [paymentsOpen, setPaymentsOpen] = useState(false);
-  const section = useMemo(() => getSectionLabel(pathname), [pathname]);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
-  // Auto-open payments dropdown if active
+  // Group collapse state
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({
+    content: !DEFAULT_NAV_STATE.content,
+    commerce: !DEFAULT_NAV_STATE.commerce,
+    engagement: !DEFAULT_NAV_STATE.engagement,
+  });
+
+  // Hydrate local storage state on client mount
   useEffect(() => {
-    if (pathname.includes('/payments/')) setPaymentsOpen(true);
+    try {
+      const stored = localStorage.getItem(NAV_STATE_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored) as Record<string, boolean>;
+        setCollapsed({
+          content: !parsed.content,
+          commerce: !parsed.commerce,
+          engagement: !parsed.engagement,
+        });
+      }
+    } catch { /* use defaults */ }
+  }, []);
+
+  // Item expand state — auto-expand active parent
+  const [expandedItems, setExpandedItems] = useState<Set<string>>(() => {
+    const set = new Set<string>();
+    for (const group of NAV_GROUPS) {
+      for (const item of group.items) {
+        const baseHref = item.href.split('?')[0] ?? '';
+        if (pathname.startsWith(baseHref)) {
+          set.add(item.href);
+        }
+      }
+    }
+    return set;
+  });
+
+  // Persist collapse state
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        NAV_STATE_KEY,
+        JSON.stringify({
+          content: !collapsed.content,
+          commerce: !collapsed.commerce,
+          engagement: !collapsed.engagement,
+        })
+      );
+    } catch { /* ignore */ }
+  }, [collapsed]);
+
+  // Auto-expand active group/item on route change
+  useEffect(() => {
+    for (const group of NAV_GROUPS) {
+      for (const item of group.items) {
+        const baseHref = item.href.split('?')[0] ?? '';
+        if (pathname.startsWith(baseHref)) {
+          setCollapsed((prev) => ({ ...prev, [group.key]: false }));
+          setExpandedItems((prev) => new Set(prev).add(item.href));
+        }
+      }
+    }
   }, [pathname]);
+
+  // Close mobile on route change
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
+  // Lock body scroll on mobile
+  useEffect(() => {
+    document.body.style.overflow = mobileOpen ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [mobileOpen]);
+
+  // Session timeout
+  useEffect(() => {
+    let timeoutId: ReturnType<typeof setTimeout>;
+    let warnId: ReturnType<typeof setTimeout>;
+
+    const resetTimers = () => {
+      clearTimeout(timeoutId);
+      clearTimeout(warnId);
+      warnId = setTimeout(() => {
+        // Could show a modal here; for now just log
+      }, SESSION_TIMEOUT_MS - SESSION_WARN_MS);
+      timeoutId = setTimeout(async () => {
+        await fetch('/api/admin/session', { method: 'DELETE' });
+        router.replace('/admin');
+      }, SESSION_TIMEOUT_MS);
+    };
+
+    const events = ['mousedown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((e) => window.addEventListener(e, resetTimers, { passive: true }));
+    resetTimers();
+
+    return () => {
+      clearTimeout(timeoutId);
+      clearTimeout(warnId);
+      events.forEach((e) => window.removeEventListener(e, resetTimers));
+    };
+  }, [router]);
+
+  const toggleGroup = useCallback((key: string) => {
+    setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
+
+  const toggleItem = useCallback((href: string) => {
+    setExpandedItems((prev) => {
+      const next = new Set(prev);
+      if (next.has(href)) next.delete(href);
+      else next.add(href);
+      return next;
+    });
+  }, []);
+
+  const isActive = useCallback(
+    (href: string) => {
+      const base = href.split('?')[0] ?? '';
+      return pathname === base || pathname.startsWith(base + '/');
+    },
+    [pathname]
+  );
+
+  const isExactActive = useCallback(
+    (href: string) => {
+      // For items with query params, match pathname + search
+      if (href.includes('?')) {
+        return typeof window !== 'undefined' && window.location.pathname + window.location.search === href;
+      }
+      return pathname === href;
+    },
+    [pathname]
+  );
 
   async function signOut() {
     await fetch('/api/admin/session', { method: 'DELETE' });
     router.replace('/admin');
   }
 
-  // Lock body scroll on mobile when menu opens
-  useEffect(() => {
-    if (open) document.body.style.overflow = 'hidden';
-    else document.body.style.overflow = '';
-  }, [open]);
+  const breadcrumb = useMemo(() => getBreadcrumb(pathname), [pathname]);
+
+  // ── Render ────────────────────────────────────────────────
+
+  function renderNavItem(item: NavItem) {
+    const active = isActive(item.href);
+    const hasChildren = item.children && item.children.length > 0;
+    const isExpanded = expandedItems.has(item.href);
+    const Icon = item.icon;
+
+    return (
+      <div key={item.href}>
+        {hasChildren ? (
+          <button
+            className={`nav-item nav-parent${active ? ' active' : ''}`}
+            onClick={() => toggleItem(item.href)}
+            aria-expanded={isExpanded}
+          >
+            <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Icon size={18} className="nav-icon" />
+              <span>{item.label}</span>
+            </span>
+            <ChevronRight
+              size={14}
+              className={`nav-chevron${isExpanded ? ' expanded' : ''}`}
+            />
+          </button>
+        ) : (
+          <Link
+            href={item.href}
+            className={`nav-item${active ? ' active' : ''}`}
+          >
+            <Icon size={18} className="nav-icon" />
+            <span>{item.label}</span>
+          </Link>
+        )}
+
+        {hasChildren && (
+          <div className={`nav-children${isExpanded ? ' expanded' : ' collapsed'}`}>
+            {item.children?.map((child) => (
+              <Link
+                key={child.href}
+                href={child.href}
+                className={`nav-child${isExactActive(child.href) ? ' active' : ''}`}
+              >
+                <span>{child.label}</span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
-    <div className="admin-root flex min-h-screen w-full bg-[var(--admin-bg)]">
-      {/* Overlay for mobile */}
-      {open && (
-        <div 
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden transition-opacity"
-          onClick={() => setOpen(false)}
+    <div className="admin-shell">
+      {/* Skip to content */}
+      <a href="#admin-main-content" className="skip-link">
+        Skip to content
+      </a>
+
+      {/* Mobile overlay */}
+      {mobileOpen && (
+        <div
+          className="admin-drawer-overlay"
+          onClick={() => setMobileOpen(false)}
           aria-hidden="true"
         />
       )}
 
       {/* Sidebar */}
-      <aside 
-        className={`fixed inset-y-0 left-0 z-50 w-[270px] transform flex flex-col transition-transform duration-300 lg:static lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}
-        style={{ background: '#2C1A0D' }}
+      <aside
+        className={`admin-sidebar${mobileOpen ? ' mobile-open' : ''}`}
         aria-label="Admin Navigation"
         role="navigation"
       >
-        <div className="p-6">
-          <p className="text-[10px] uppercase tracking-[0.4em] mb-1 font-bold text-white/40">Admin Portal</p>
-          <div className="flex items-center justify-between">
-            <h1 className="admin-serif text-2xl m-0 font-bold tracking-tight text-white">YIPN Control</h1>
-            <button className="lg:hidden text-white/50 hover:text-white" onClick={() => setOpen(false)} aria-label="Close menu">
-              <X size={20} />
+        {/* Wordmark */}
+        <div className="admin-wordmark">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <h1>YIPN</h1>
+            <button
+              className="icon-btn icon-btn-default"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Close menu"
+              style={{ display: 'none' }}
+              data-mobile-close
+            >
+              <X size={18} />
             </button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 pb-6 space-y-1 hide-scrollbar">
-          {/* Main Links */}
-          {NAV.map((item) => {
-            const isActive = pathname.startsWith(item.href);
+        {/* Notification Bell */}
+        <div style={{ padding: '0 16px 8px', display: 'flex', justifyContent: 'flex-end' }}>
+          <button
+            className="icon-btn icon-btn-default"
+            aria-label="Notifications"
+            style={{ position: 'relative' }}
+          >
+            <Bell size={20} style={{ color: 'var(--color-tan)' }} />
+          </button>
+        </div>
+
+        {/* Main Nav */}
+        <nav style={{ flex: 1, overflowY: 'auto', paddingBottom: 8 }} className="hide-scrollbar">
+          {/* Overview */}
+          {STANDALONE_TOP.map((item) => {
             const Icon = item.icon;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => setOpen(false)}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all group ${
-                  isActive 
-                    ? 'bg-white/20 text-white shadow-sm' 
-                    : 'text-white hover:text-white hover:bg-white/10'
-                }`}
+                className={`nav-item${isActive(item.href) ? ' active' : ''}`}
               >
-                <Icon size={18} className={isActive ? 'text-[var(--admin-accent)]' : 'text-white group-hover:opacity-80 transition-colors'} />
-                {item.label}
+                <Icon size={18} className="nav-icon" />
+                <span>{item.label}</span>
               </Link>
             );
           })}
 
-          {/* Payments Dropdown */}
-          <div className="pt-2">
-            <button
-              onClick={() => setPaymentsOpen(!paymentsOpen)}
-              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
-                pathname.includes('/payments/') ? 'bg-white/20 text-white shadow-sm' : 'text-white hover:text-white hover:bg-white/10'
-              }`}
-              aria-expanded={paymentsOpen}
-            >
-              <div className="flex items-center gap-3">
-                <CreditCard size={18} className={pathname.includes('/payments/') ? 'text-[var(--admin-accent)]' : 'text-white group-hover:opacity-80 transition-colors'} />
-                Payments
-              </div>
-              <ChevronDown size={14} className={`transition-transform duration-200 ${paymentsOpen ? 'rotate-180' : ''}`} />
-            </button>
-            <div 
-              className={`overflow-hidden transition-all duration-300 ease-in-out ${paymentsOpen ? 'max-h-[200px] opacity-100 mt-1' : 'max-h-0 opacity-0'}`}
-            >
-              <div className="flex flex-col ml-[38px] pl-3 border-l border-white/10 space-y-1 py-1">
-                {PAYMENTS_NAV.map((subItem) => {
-                  const isSubActive = pathname === subItem.href;
-                  return (
-                    <Link
-                      key={subItem.href}
-                      href={subItem.href}
-                      onClick={() => setOpen(false)}
-                      className={`text-xs block py-2 px-3 rounded-lg transition-colors ${
-                        isSubActive 
-                          ? 'bg-white/20 text-white font-semibold' 
-                          : 'text-white hover:text-white hover:bg-white/10'
-                      }`}
-                    >
-                      {subItem.label}
-                    </Link>
-                  );
-                })}
+          {/* Nav Groups */}
+          {NAV_GROUPS.map((group) => (
+            <div key={group.key}>
+              <div className="nav-group-label">{group.label}</div>
+              <div className={`nav-children${collapsed[group.key] ? ' collapsed' : ' expanded'}`}>
+                {group.items.map(renderNavItem)}
               </div>
             </div>
-          </div>
-        </div>
+          ))}
+
+          {/* Divider + Settings */}
+          <div className="sidebar-divider" />
+          {STANDALONE_BOTTOM.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`nav-item${isActive(item.href) ? ' active' : ''}`}
+              >
+                <Icon size={18} className="nav-icon" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
 
         {/* Sidebar Footer */}
-        <div className="p-4 border-t border-white/10">
-          <button 
+        <div className="sidebar-footer">
+          <div className="admin-profile-card">
+            <div className="admin-avatar">A</div>
+            <div>
+              <p className="admin-profile-name">Admin</p>
+              <p className="admin-profile-role">Super User</p>
+            </div>
+          </div>
+          <Link
+            href="/"
+            target="_blank"
+            rel="noreferrer"
+            className="sidebar-live-link"
+          >
+            <span>Live Site</span>
+            <ExternalLink size={12} />
+          </Link>
+          <button
             onClick={signOut}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-300/80 hover:text-red-300 hover:bg-red-400/10 transition-colors"
+            className="sidebar-signout"
+            aria-label="Sign out"
           >
             <LogOut size={16} />
-            Sign out
+            <span>Sign out</span>
           </button>
         </div>
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 max-h-screen overflow-y-auto">
-        <header className="sticky top-0 z-30 flex items-center justify-between px-6 py-4 bg-white/70 backdrop-blur-md border-b border-[var(--admin-border)] transition-all">
-          <div className="flex items-center gap-4">
-            <button className="lg:hidden text-[var(--admin-text)] hover:opacity-70 transition-opacity" onClick={() => setOpen(true)} aria-label="Open menu">
+      <div className="admin-main">
+        {/* Top Bar */}
+        <header className="admin-topbar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button
+              className="icon-btn icon-btn-default"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open menu"
+              style={{ display: 'none' }}
+              data-mobile-menu
+            >
               <Menu size={22} />
             </button>
-            <h2 className="text-lg font-bold text-[var(--admin-text)] hidden sm:block">{section}</h2>
-          </div>
-          <div className="flex items-center gap-3">
-            <Link 
-              href="/" 
-              target="_blank" 
-              rel="noreferrer"
-              className="flex items-center gap-1.5 text-xs font-semibold px-3 py-[7px] min-h-[32px] rounded-lg border border-[var(--admin-border)] bg-gray-50 text-[var(--admin-text-light)] hover:bg-white hover:text-[var(--admin-text)] hover:border-gray-300 transition-all shadow-sm"
-            >
-              <ExternalLink size={12} />
-              <span className="hidden sm:inline">Live Site</span>
-            </Link>
+            <div className="admin-breadcrumb">
+              {breadcrumb.group && (
+                <>
+                  <span className="admin-breadcrumb-group">{breadcrumb.group}</span>
+                  <span className="admin-breadcrumb-sep">›</span>
+                </>
+              )}
+              <span className="admin-breadcrumb-page">{breadcrumb.page}</span>
+            </div>
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+        {/* Main Content */}
+        <main id="admin-main-content" className="admin-content">
           {children}
         </main>
       </div>
+
+      {/* Mobile menu button styles — show only on mobile */}
+      <style>{`
+        @media (max-width: 639px) {
+          [data-mobile-menu] { display: inline-flex !important; }
+          [data-mobile-close] { display: inline-flex !important; }
+        }
+      `}</style>
     </div>
   );
 }

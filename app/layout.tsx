@@ -5,6 +5,7 @@ import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { ToastProvider } from "@/components/ui/Toast";
 
 const bodyFont = Plus_Jakarta_Sans({
   variable: "--font-body",
@@ -87,15 +88,17 @@ export default function RootLayout({
         }}
       >
 
-        <div className="min-h-full flex flex-col">
-          <Navbar />
-          <main id="main-content" className="flex-1">
-            {children}
-          </main>
-          <Footer />
-          <Analytics />
-          <SpeedInsights />
-        </div>
+        <ToastProvider>
+          <div className="min-h-full flex flex-col">
+            <Navbar />
+            <main id="main-content" className="flex-1">
+              {children}
+            </main>
+            <Footer />
+            <Analytics />
+            <SpeedInsights />
+          </div>
+        </ToastProvider>
       </body>
     </html>
   );

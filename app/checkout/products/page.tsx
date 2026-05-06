@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { clientDb } from '@/lib/firebase/firestore';
+import { useToast } from '@/components/ui/Toast';
 
 export interface Product {
   id: string;
@@ -37,6 +38,7 @@ const saveCartToStorage = (cart: CartItem[]) => {
 };
 
 export default function MerchandiseCheckoutPage() {
+  const { success, error } = useToast();
   const router = useRouter();
   const [cart, setCart] = useState<CartItem[]>([]);
   const [checkoutInfo, setCheckoutInfo] = useState({ name: '', email: '', phone: '', address: '' });
@@ -128,7 +130,7 @@ export default function MerchandiseCheckoutPage() {
             saveCartToStorage([]);
             unsub();
           } else if (status === 'failed') {
-            alert('M-Pesa payment failed or was cancelled. Please try again.');
+            error('M-Pesa payment failed or was cancelled. Please try again.');
             setCheckoutStep('init');
             unsub();
           }
@@ -136,7 +138,7 @@ export default function MerchandiseCheckoutPage() {
       });
 
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Payment error');
+      error(err instanceof Error ? err.message : 'Payment error');
       setIsProcessing(false);
       setPaymentStatusMsg('');
     }
@@ -160,10 +162,10 @@ export default function MerchandiseCheckoutPage() {
         setCart([]);
         saveCartToStorage([]);
       } else if (data.status === 'failed') {
-        alert('Payment failed. Please try again.');
+        error('Payment failed. Please try again.');
         setCheckoutStep('init');
       } else {
-        alert('Payment still pending. If you have entered your PIN, please wait a few more seconds.');
+        error('Payment still pending. If you have entered your PIN, please wait a few more seconds.');
       }
     } catch (err) {
       console.error('Verify error:', err);
