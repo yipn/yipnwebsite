@@ -67,48 +67,106 @@ export default function AdminLoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--color-cream)] px-4 py-16 flex items-center justify-center">
-      <div style={{ width: '100%', maxWidth: 400 }}>
-        <Card className="p-8">
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--color-tan)] m-0">Admin Access</p>
-          <h1 className="mt-2 text-2xl font-bold text-[var(--color-dark)] m-0" style={{ fontFamily: 'var(--font-heading)' }}>Sign in to YIPN</h1>
-          <p className="mt-2 text-[13px] text-[var(--color-muted)] m-0">Use authorized admin credentials to continue.</p>
+    <div className="min-h-screen relative flex items-center justify-center p-6 overflow-hidden bg-[var(--color-dark)]">
+      {/* Background Image Layer */}
+      <div 
+        className="absolute inset-0 z-0 scale-105"
+        style={{ 
+          backgroundImage: 'url(/admin/login-bg.png)',
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          filter: 'blur(4px) brightness(0.8)',
+        }}
+      />
+      
+      {/* Decorative Gradient Overlay */}
+      <div className="absolute inset-0 z-10 bg-gradient-to-tr from-[var(--color-dark)]/40 via-transparent to-black/20" />
 
-          <form onSubmit={handleSubmit} style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <FormField
-              label="Email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@yogaintheparknairobi.com"
-            />
-            <FormField
-              label="Password"
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-            />
+      {/* Login Card */}
+      <div className="relative z-20 w-full max-w-[440px]">
+        <div 
+          className="bg-white/80 backdrop-blur-2xl border border-white/30 rounded-[32px] p-10 shadow-[0_32px_64px_-16px_rgba(0,0,0,0.3)]"
+          style={{ transition: 'all 0.3s ease' }}
+        >
+          {/* Logo / Branding Area */}
+          <div className="text-center mb-10">
+            <div className="inline-flex items-center justify-center mb-6">
+              <img src="/images/logos/logo-black.png" alt="YIPN Logo" className="h-16 w-auto" />
+            </div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-[var(--color-tan)] m-0">Secure Admin Gateway</p>
+            <h1 className="mt-3 text-3xl font-bold text-[var(--color-dark)] m-0" style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.03em' }}>
+              Welcome Back
+            </h1>
+            <p className="mt-2 text-[14px] text-[var(--color-muted)] font-medium">
+              Authorized access only.
+            </p>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold text-[var(--color-dark)] uppercase tracking-wider px-1">Email Address</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@yipn.com"
+                className="w-full h-12 bg-white/50 border border-white/40 rounded-xl px-4 text-[14px] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]/50 focus:border-[var(--color-accent)] transition-all"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold text-[var(--color-dark)] uppercase tracking-wider px-1">Password</label>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full h-12 bg-white/50 border border-white/40 rounded-xl px-4 text-[14px] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]/50 focus:border-[var(--color-accent)] transition-all"
+              />
+            </div>
 
             {error ? (
-              <div style={{ background: 'rgba(220, 38, 38, 0.1)', padding: '10px 14px', borderRadius: 8, borderLeft: '3px solid var(--color-alert)' }}>
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--color-alert)' }}>{error}</p>
+              <div className="bg-red-500/10 border-l-4 border-red-500 p-4 rounded-lg animate-in slide-in-from-top-2 duration-300">
+                <p className="text-[13px] text-red-600 font-medium leading-relaxed">{error}</p>
               </div>
             ) : null}
 
-            <Button
+            <button
               type="submit"
-              loading={loading}
-              variant="primary"
-              style={{ marginTop: 8 }}
+              disabled={loading}
+              className="w-full h-14 mt-4 bg-[var(--color-dark)] hover:bg-black text-white font-bold rounded-xl shadow-xl shadow-black/10 transition-all flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed group"
             >
-              Sign in to Admin
-            </Button>
+              {loading ? (
+                <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              ) : (
+                <>
+                  <span>Sign in to Dashboard</span>
+                </>
+              )}
+            </button>
           </form>
-        </Card>
+
+          {/* Footer Info */}
+          <div className="mt-10 pt-8 border-t border-[var(--color-pale)]/50 text-center">
+            <p className="text-[12px] text-[var(--color-muted)]">
+              &copy; {new Date().getFullYear()} Yoga in the Park Nairobi
+            </p>
+          </div>
+        </div>
       </div>
+
+      {/* Animation Styles */}
+      <style jsx>{`
+        .animate-in {
+          animation: fadeIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes fadeIn {
+          from { opacity: 0; transform: translateY(20px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+      `}</style>
     </div>
   );
 }

@@ -77,6 +77,7 @@ export default function ClassesPaymentsPage() {
             columns={[
               { 
                 header: 'Date', 
+                hideOnMobile: true,
                 accessor: (item) => <span className="text-[var(--color-muted)] text-[13px]">{new Date(item.date).toLocaleDateString()}</span> 
               },
               { 
@@ -105,6 +106,7 @@ export default function ClassesPaymentsPage() {
               },
               { 
                 header: 'M-Pesa Code', 
+                hideOnMobile: true,
                 accessor: (item) => item.mpesaReceiptId ? (
                   <span className="text-xs font-mono font-bold text-green-700 bg-green-50 px-2 py-1 rounded border border-green-100">
                     {item.mpesaReceiptId}

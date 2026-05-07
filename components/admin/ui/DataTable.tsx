@@ -40,7 +40,10 @@ export function DataTable<T>({
         <thead>
           <tr>
             {columns.map((col, i) => (
-              <th key={i} className={col.className}>
+              <th 
+                key={i} 
+                className={`${col.className || ''} ${col.hideOnMobile ? 'hide-mobile' : ''}`}
+              >
                 {col.header}
               </th>
             ))}
@@ -54,7 +57,10 @@ export function DataTable<T>({
               style={{ cursor: onRowClick ? 'pointer' : undefined }}
             >
               {columns.map((col, i) => (
-                <td key={i} className={col.className}>
+                <td 
+                  key={i} 
+                  className={`${col.className || ''} ${col.hideOnMobile ? 'hide-mobile' : ''}`}
+                >
                   {typeof col.accessor === 'function'
                     ? col.accessor(row)
                     : (row[col.accessor] as ReactNode)}

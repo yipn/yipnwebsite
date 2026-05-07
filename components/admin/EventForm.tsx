@@ -15,6 +15,7 @@ import {
   useAdminToast,
   RichTextEditor
 } from '@/components/admin/ui';
+import { formatDateForInput } from '@/lib/utils';
 import { updateEvent, createEvent } from '@/lib/admin/actions/events';
 import { YIPNEvent, PricingTier } from '@/types/firestore';
 
@@ -47,8 +48,8 @@ export default function EventForm({ initialData }: { initialData?: YIPNEvent }) 
     slug: initialData?.slug || '',
     subtitle: initialData?.subtitle || '',
     description: initialData?.description || '',
-    date: initialData?.date || '',
-    endDate: initialData?.endDate || '',
+    date: formatDateForInput(initialData?.date),
+    endDate: formatDateForInput(initialData?.endDate),
     time: initialData?.time || '',
     location: initialData?.location || '',
     locationDetail: initialData?.locationDetail || '',
@@ -131,7 +132,7 @@ export default function EventForm({ initialData }: { initialData?: YIPNEvent }) 
   }
 
   return (
-    <div className="pb-20">
+    <div className="pb-24">
       <Card className="p-8">
         <form onSubmit={handleSubmit} className="space-y-8">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -364,7 +365,7 @@ export default function EventForm({ initialData }: { initialData?: YIPNEvent }) 
         title="Select Event Images"
       />
 
-      <div className="fixed bottom-0 left-[220px] right-0 bg-[var(--color-white)] border-t border-[var(--color-pale)] px-8 py-4 flex items-center justify-between z-30 animate-in slide-in-from-bottom duration-300">
+      <div className="fixed bottom-0 left-0 lg:left-[220px] right-0 bg-[var(--color-white)] border-t border-[var(--color-pale)] px-4 lg:px-8 py-4 flex items-center justify-between z-30 animate-in slide-in-from-bottom duration-300">
         <div className="flex items-center gap-2">
           {isDirty ? (
             <div className="flex items-center gap-2 text-[12px] text-[var(--color-tan)]">

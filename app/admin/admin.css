@@ -10,6 +10,8 @@
   min-height: 100vh;
   background: var(--color-cream);
   color: var(--color-dark);
+  overflow-x: hidden;
+  width: 100%;
 }
 
 .admin-sidebar {
@@ -33,6 +35,7 @@
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  min-width: 0;
 }
 
 .admin-topbar {
@@ -272,6 +275,14 @@
   align-items: center;
   gap: 6px;
   font-size: 13px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.admin-breadcrumb-page {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .admin-breadcrumb-group {
@@ -876,4 +887,41 @@
     border-left: 2px solid var(--color-accent);
     border-bottom: none;
   }
+
+  .hide-mobile {
+    display: none !important;
+  }
+
+  .admin-card {
+    border-radius: 12px;
+  }
+
+  .admin-topbar {
+    height: 64px;
+  }
+
+  /* Responsive Spacing Overrides */
+  .p-8 { padding: 20px !important; }
+  .p-12 { padding: 24px !important; }
+  .gap-12 { gap: 24px !important; }
+  .gap-8 { gap: 16px !important; }
+
+  /* Ensure tables don't push layout */
+  .admin-table-container {
+    margin: 0 -16px;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .btn-admin {
+    padding: 8px 12px;
+    font-size: 12px;
+    height: 40px;
+  }
+  
+  .p-8 { padding: 16px !important; }
+  .p-5 { padding: 12px !important; }
 }

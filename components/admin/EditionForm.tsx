@@ -10,6 +10,7 @@ import {
   RadioPillGroup, 
   useAdminToast 
 } from '@/components/admin/ui';
+import { formatDateForInput } from '@/lib/utils';
 
 const toSlug = (v: string) =>
   v.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-');
@@ -21,7 +22,7 @@ export default function EditionForm({ initialData, onSuccess, onCancel }: { init
     title: initialData?.title || '',
     slug: initialData?.slug || '',
     description: initialData?.description || '',
-    date: initialData?.date || new Date().toISOString().split('T')[0],
+    date: formatDateForInput(initialData?.date || new Date()),
     isPublished: initialData?.isPublished ?? true,
   });
 

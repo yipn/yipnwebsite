@@ -81,7 +81,7 @@ export default function BlogForm({ initialData, onSuccess }: { initialData?: Blo
   }
 
   return (
-    <div className="space-y-8 pb-20">
+    <div className="pb-24">
       <Card className="p-8">
         <form onSubmit={handleSubmit} className="space-y-8">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -228,7 +228,7 @@ export default function BlogForm({ initialData, onSuccess }: { initialData?: Blo
         title="Select Featured Image"
       />
 
-      <div className="fixed bottom-0 left-[220px] right-0 bg-[var(--color-white)] border-t border-[var(--color-pale)] px-8 py-4 flex items-center justify-between z-30 animate-in slide-in-from-bottom duration-300">
+      <div className="fixed bottom-0 left-0 lg:left-[220px] right-0 bg-[var(--color-white)] border-t border-[var(--color-pale)] px-4 lg:px-8 py-4 flex items-center justify-between z-30 animate-in slide-in-from-bottom duration-300">
         <div className="flex items-center gap-2">
           {isDirty ? (
             <div className="flex items-center gap-2 text-[12px] text-[var(--color-tan)]">

@@ -7,7 +7,8 @@ import {
   useState,
   memo,
 } from 'react';
-import { normalizeImageUrl } from '@/lib/media';
+import { normalizeImageUrl, compressImage } from '@/lib/media';
+import { formatDateForInput, toSlug } from '@/lib/utils';
 import { getGalleryEditions, createGalleryEdition, updateGalleryEdition, deleteGalleryEdition } from '@/lib/admin/actions/gallery';
 import { useAdminToast, ActionBar, FormField, Button } from '@/components/admin/ui';
 import { GalleryEdition, GalleryImage } from '@/types/firestore';
@@ -34,34 +35,7 @@ type MoveModalState = {
 };
 
 /* ─── Helpers ────────────────────────────────────────────────── */
-const toSlug = (v: string) =>
-  v.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-');
-
-async function compressImage(file: File, maxWidth = 1600, quality = 0.82): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const objectUrl = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      const scale = Math.min(1, maxWidth / img.width);
-      const w = Math.round(img.width * scale);
-      const h = Math.round(img.height * scale);
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) { reject(new Error('Context failed')); return; }
-      ctx.drawImage(img, 0, 0, w, h);
-      canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error('Compression failed'))),
-        'image/webp',
-        quality,
-      );
-    };
-    img.onerror = reject;
-    img.src = objectUrl;
-  });
-}
+// toSlug and compressImage moved to @/lib/utils and @/lib/media
 
 /* ─── Virtualized Image Row ──────────────────────────────────── */
 const VirtualImage = memo(function VirtualImage({
@@ -148,7 +122,7 @@ function EditionFormModal({
         title: editingEdition.title,
         slug: editingEdition.slug,
         description: editingEdition.description ?? '',
-        date: editingEdition.date ?? '',
+        date: formatDateForInput(editingEdition.date),
         isPublished: editingEdition.isPublished ?? true,
       });
     } else {
@@ -259,6 +233,24 @@ function EditionFormModal({
           </Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/* ─── Preview Thumbnail ───────────────────────────────────────── */
+function PreviewThumbnail({ file }: { file: File }) {
+  const [url, setUrl] = useState<string>('');
+  useEffect(() => {
+    const u = URL.createObjectURL(file);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+
+  if (!url) return <div className="aspect-square bg-[var(--color-pale)] rounded-lg" />;
+  return (
+    <div className="relative aspect-square rounded-lg overflow-hidden border border-[var(--color-pale)] shadow-sm">
+      <img src={url} alt="" className="w-full h-full object-cover" />
+      <div className="absolute inset-0 bg-black/5" />
     </div>
   );
 }
@@ -402,13 +394,25 @@ function UploadOverlay({
         <input ref={fileRef} type="file" accept="image/*" multiple onChange={(e) => acceptFiles(e.target.files)} className="hidden" />
 
         {files.length > 0 && (
-          <div className="grid grid-cols-4 md:grid-cols-5 gap-3 mb-6 max-h-[240px] overflow-y-auto p-1">
-            {files.map((file, i) => (
-              <div key={i} className="relative aspect-square rounded-lg overflow-hidden border border-[var(--color-pale)]">
-                <img src={URL.createObjectURL(file)} alt="" className="w-full h-full object-cover" />
-                <div className="absolute inset-0 bg-black/20" />
-              </div>
-            ))}
+          <div className="mb-6">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-bold text-[var(--color-dark)] uppercase tracking-widest">
+                Selected: {files.length} images
+              </span>
+              {files.length > 20 && (
+                <span className="text-[10px] text-[var(--color-muted)] italic">Showing first 20 previews</span>
+              )}
+            </div>
+            <div className="grid grid-cols-4 md:grid-cols-5 gap-3 max-h-[200px] overflow-y-auto p-1 border border-[var(--color-pale)] rounded-xl bg-[var(--color-light-cream)]/30">
+              {files.slice(0, 20).map((file, i) => (
+                <PreviewThumbnail key={i} file={file} />
+              ))}
+              {files.length > 20 && (
+                <div className="aspect-square rounded-lg border border-dashed border-[var(--color-pale)] flex items-center justify-center bg-[var(--color-white)] text-[var(--color-muted)] text-[10px] font-bold">
+                  +{files.length - 20}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
