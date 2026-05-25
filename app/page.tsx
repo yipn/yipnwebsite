@@ -120,7 +120,7 @@ export default function HomePage() {
         const res = await fetch('/api/admin/settings?key=home');
         const json = await res.json();
         if (json.data) setHomeData(json.data);
-      } catch (err) {}
+      } catch (err) { }
     }
     loadHome();
   }, []);

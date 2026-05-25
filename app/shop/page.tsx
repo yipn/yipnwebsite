@@ -624,7 +624,7 @@ export default function ShopPage() {
       <div ref={heroRef} className="relative overflow-hidden py-16 sm:py-24 px-4 text-center" style={{ backgroundColor: 'var(--color-light-cream, #F0E8D8)' }}>
         <div className="absolute top-0 left-0 w-64 h-64 rounded-full opacity-20 -translate-x-1/3 -translate-y-1/3" style={{ backgroundColor: 'var(--color-tan, #8A6240)' }} />
         <div className="absolute bottom-0 right-0 w-96 h-96 rounded-full opacity-10 translate-x-1/3 translate-y-1/3" style={{ backgroundColor: 'var(--color-dark, #66371B)' }} />
-        
+
         <div className="relative max-w-2xl mx-auto">
           <span className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.2em] uppercase mb-4 px-4 py-2 rounded-full" style={{ backgroundColor: 'rgba(138,98,64,0.12)', color: 'var(--color-tan, #8A6240)' }}>
             <FaLeaf size={10} /> Yoga in the Park · Shop
