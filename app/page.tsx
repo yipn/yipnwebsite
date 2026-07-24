@@ -245,19 +245,18 @@ export default function HomePage() {
             Powered by brands that believe in movement, wellness, and community.
           </p>
           <div className="flex overflow-hidden">
-            <div className="marquee-track flex shrink-0 items-center gap-14 px-8" style={{ minWidth: 'max-content' }}>
+            <div className="marquee-track flex shrink-0 items-center gap-12 md:gap-20 px-8" style={{ minWidth: 'max-content' }}>
               {marqueeSponsors.map((s, i) => (
                 <a key={i} href={s.href} target="_blank" rel="noopener noreferrer" title={s.name}
-                  className="flex items-center justify-center h-12 w-36 shrink-0 transition-transform duration-300 hover:scale-105"
+                  className="flex items-center justify-center h-12 md:h-16 shrink-0 transition-transform duration-300 hover:scale-105"
                 >
                   <Image
                     src={s.src}
                     alt={s.name}
                     width={132}
                     height={48}
-                    className="h-full w-auto object-contain transition-transform duration-300 hover:scale-105"
+                    className="w-auto h-full object-contain mix-blend-multiply grayscale opacity-60 transition-all duration-300 hover:grayscale-0 hover:opacity-100"
                     sizes="132px"
-                    style={{ height: 'auto', width: 'auto' }}
                   />
                 </a>
               ))}
