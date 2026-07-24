@@ -1,34 +1,42 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { addSubscriber } from '@/lib/newsletter';
-import { sendWelcomeEmail } from '@/lib/email';
+import { NextResponse } from 'next/server';
+import * as admin from 'firebase-admin';
+import { Resend } from 'resend';
+import { getAdminDb } from '@/lib/firebase/admin';
 
-export async function POST(req: NextRequest) {
+const resend = new Resend(process.env.RESEND_API_KEY);
+const db = getAdminDb(); // Uses existing project initialization
+
+export async function POST(request: Request) {
   try {
-    const { email } = await req.json();
+    const { email } = await request.json();
 
     if (!email || !email.includes('@')) {
-      return NextResponse.json({ message: 'Invalid email address.' }, { status: 400 });
+      return NextResponse.json({ message: 'Invalid email address' }, { status: 400 });
     }
 
-    try {
-      await addSubscriber(email);
-    } catch (error: any) {
-      if (error.message === 'This email is already subscribed.') {
-        return NextResponse.json({ message: error.message }, { status: 400 });
-      }
-      throw error;
-    }
+    // 1. Send Day 1 Email Immediately
+    await resend.emails.send({
+      from: 'Yoga in the Park Nairobi <wellness@yogaintheparknairobi.com>',
+      to: email,
+      subject: 'Day 1: Welcome to Your 5-Day Reset',
+      html: '<p>Welcome! Here is your Day 1 lesson...</p>',
+    });
 
-    // Try to send welcome email, but don't fail the subscription if it fails
-    try {
-      await sendWelcomeEmail(email);
-    } catch (emailError) {
-      console.error('Failed to send welcome email:', emailError);
-    }
+    // 2. Save User State to Firestore
+    const subscriberRef = db.collection('email_subscribers').doc(email);
+    await subscriberRef.set({
+      email: email,
+      status: 'active',
+      currentDay: 1,
+      subscribedAt: admin.firestore.FieldValue.serverTimestamp(),
+      lastSentAt: admin.firestore.FieldValue.serverTimestamp(),
+    }, { merge: true }); // Merge ensures we don't crash if they try to sign up twice
 
     return NextResponse.json({ message: 'Subscribed successfully! Check your inbox ✨' });
-  } catch (error: any) {
-    console.error('Newsletter subscription error:', error);
-    return NextResponse.json({ message: 'Something went wrong. Please try again.' }, { status: 500 });
+    
+  } catch (error) {
+    console.error('Subscription error:', error);
+    return NextResponse.json({ message: 'Failed to subscribe. Please try again.' }, { status: 500 });
   }
 }
+

@@ -96,8 +96,6 @@ export default function ClassesPage() {
             alt="Boutique Studio Hero"
             fill
             priority
-            placeholder="blur"
-            blurDataURL="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
             className="object-cover"
           />
         )}
