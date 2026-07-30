@@ -57,9 +57,11 @@ interface YIPNEvent {
   images?: string[];
   tags: string[];
   featured?: boolean;
+  isFeatured?: boolean;
   externalLink?: string;
   includes?: string[];
   isActive?: boolean;
+  pricingOptions?: { label: string; amount: number }[];
 }
 
 // ——— Constants & Helpers ——————————————————————————————————————————————————————
@@ -151,7 +153,7 @@ const filtered = upcoming.filter(e => {
   return byType && bySearch;
 });
 
-const featuredEvent = adminEvents.find((e) => e.featured) || upcoming[0];
+const featuredEvent = adminEvents.find((e) => e.featured || e.isFeatured);
 const regularEvents = filtered.filter(e => e.id !== featuredEvent?.id);
 
 
@@ -422,10 +424,20 @@ return (
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                   <div>
-                    <div style={{ fontSize: 12, color: C.muted }}>Tickets from</div>
-                    <div className="serif" style={{ fontSize: '2rem', fontWeight: 700, color: C.dark, lineHeight: 1 }}>
-                      KSh {(featuredEvent.prices?.length ? Math.min(...featuredEvent.prices.map(p => p.amount)) : 0).toLocaleString()}
-                    </div>
+                    {(() => {
+                      const prices = featuredEvent.prices || featuredEvent.pricingOptions || [];
+                      if (prices.length > 1) return null;
+                      
+                      const amount = prices.length === 1 ? (prices[0]?.amount ?? 0) : 0;
+                      return (
+                        <>
+                          <div style={{ fontSize: 12, color: C.muted }}>Tickets</div>
+                          <div className="serif" style={{ fontSize: '2rem', fontWeight: 700, color: C.dark, lineHeight: 1 }}>
+                            {amount === 0 ? 'Free' : `KSh ${amount.toLocaleString()}`}
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                   <div style={{ display: 'flex', gap: 10 }}>
                     <button
@@ -438,10 +450,16 @@ return (
                     </button>
                     <button
                       className="btn-accent"
-                      onClick={(e) => { e.stopPropagation(); router.push(`/events/${featuredEvent.id}/book`); }}
+                      onClick={(e) => { e.stopPropagation(); router.push(`/checkout/events?slug=${featuredEvent.slug}`); }}
                       style={{ padding: '14px 28px', borderRadius: 100, fontSize: 14, display: 'flex', alignItems: 'center', gap: 8 }}
                     >
-                      <Ticket /> Buy Tickets
+                      <Ticket /> 
+                      {(() => {
+                        const prices = featuredEvent.prices || featuredEvent.pricingOptions || [];
+                        if (prices.length === 1 && (prices[0]?.amount ?? 0) === 0) return 'Register';
+                        if (prices.length === 0) return 'Register';
+                        return 'Buy Tickets';
+                      })()}
                     </button>
                   </div>
                 </div>
@@ -490,8 +508,10 @@ return (
 
                     {/* Alert badges */}
                     {(() => {
-                      const curLowest = event.prices.length ? Math.min(...event.prices.map(p => p.amount)) : 0;
-                      return curLowest === 0 ? (
+                      const prices = event.prices || event.pricingOptions || [];
+                      const isFree = (prices.length === 1 && (prices[0]?.amount ?? 0) === 0) || prices.length === 0;
+                      
+                      return isFree ? (
                         <div style={{
                           position: 'absolute', top: 12, right: 12,
                           backgroundColor: C.accent, color: C.dark,
@@ -551,18 +571,19 @@ return (
                     {/* Price + CTA */}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
                       <div>
-                        {event.prices && event.prices.length > 0 ? (
-                          <>
-                            {event.prices.length > 1 && (
-                              <div style={{ fontSize: 11, color: C.muted }}>From</div>
-                            )}
+                        {(() => {
+                          const prices = event.prices || event.pricingOptions || [];
+                          if (prices.length > 1) return null;
+                          
+                          const amount = prices.length === 1 ? (prices[0]?.amount ?? 0) : 0;
+                          return amount === 0 ? (
+                            <span className="serif" style={{ fontSize: '1.4rem', fontWeight: 700, color: C.accent }}>Free</span>
+                          ) : (
                             <span className="serif" style={{ fontSize: '1.5rem', fontWeight: 700, color: C.dark }}>
-                              KSh {Math.min(...event.prices.map(p => p.amount)).toLocaleString()}
+                              KSh {amount.toLocaleString()}
                             </span>
-                          </>
-                        ) : (
-                          <span className="serif" style={{ fontSize: '1.4rem', fontWeight: 700, color: C.accent }}>Free</span>
-                        )}
+                          );
+                        })()}
                       </div>
                       <div style={{ display: 'flex', gap: 8 }}>
                         <button
@@ -577,14 +598,19 @@ return (
                         </button>
                         <button
                           className="btn-primary"
-                          onClick={(e) => { e.stopPropagation(); router.push(`/events/${event.slug}/book`); }}
+                          onClick={(e) => { e.stopPropagation(); router.push(`/checkout/events?slug=${event.slug}`); }}
                           style={{
                             padding: '8px 16px', borderRadius: 100, fontSize: 12,
                             display: 'flex', alignItems: 'center', gap: 6,
                           }}
                         >
                           <Ticket />
-                          {(event.prices[0]?.amount ?? 0) === 0 ? 'Register' : 'Buy'}
+                          {(() => {
+                            const prices = event.prices || event.pricingOptions || [];
+                            if (prices.length === 1 && (prices[0]?.amount ?? 0) === 0) return 'Register';
+                            if (prices.length === 0) return 'Register';
+                            return 'Buy Tickets';
+                          })()}
                         </button>
                       </div>
                     </div>

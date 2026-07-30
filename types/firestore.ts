@@ -129,16 +129,16 @@ export interface YIPNEvent {
   images: string[];
   status: EventStatus;
   isActive: boolean;
-  isFeatured?: boolean;
-  featured?: boolean; // Legacy alias
+  featured?: boolean;
+  isFeatured?: boolean; // Legacy alias
   externalUrl?: string;
   externalLink?: string; // Legacy alias
   useExternalLink?: boolean;
   ticketPrice: number;
   totalTickets: number;
   ticketsSold: number;
-  pricingOptions?: PricingTier[];
   prices?: PricingTier[]; // Legacy alias
+  pricingOptions?: PricingTier[];
   tags?: string[];
   includes?: string[];
   instructor?: string;
@@ -149,6 +149,7 @@ export interface YIPNEvent {
 export interface PricingTier {
   label: string;
   amount: number;
+  capacity?: number;
 }
 
 // ─── Tickets / Attendees ─────────────────────────────────────────────────────

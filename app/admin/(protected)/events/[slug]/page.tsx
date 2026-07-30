@@ -23,11 +23,11 @@ import { YIPNEvent, Ticket, Transaction, Serialized } from '@/types/firestore';
 import { ActionBar, Card, DataTable, Button, StatusBadge, RadioPillGroup } from '@/components/admin/ui';
 import { getEventPayments } from '@/lib/admin/actions/payments';
 import { toggleTicketCheckIn } from '@/lib/admin/actions/tickets';
-import { getEventById } from '@/lib/admin/actions/events';
+import { getEvents } from '@/lib/admin/actions/events';
 import { useAdminToast } from '@/components/admin/ui';
 
-export default function EventDashboardPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+export default function EventDashboardPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = use(params);
   const { showToast } = useAdminToast();
   
   const [eventData, setEventData] = useState<YIPNEvent | null>(null);
@@ -40,13 +40,21 @@ export default function EventDashboardPage({ params }: { params: Promise<{ id: s
 
   const loadData = async () => {
     try {
-      const [event, ticketsRes, paymentsData] = await Promise.all([
-        getEventById(id),
-        fetch(`/api/admin/events/${id}/tickets`).then(res => res.json()),
-        getEventPayments(id)
+      const events = await getEvents();
+      const event = (events as unknown as YIPNEvent[]).find(e => e.slug === slug || e.id === slug);
+      
+      if (!event) {
+        setLoading(false);
+        return;
+      }
+
+      setEventData(event);
+
+      const [ticketsRes, paymentsData] = await Promise.all([
+        fetch(`/api/admin/events/${event.id}/tickets`).then(res => res.json()),
+        getEventPayments(event.id)
       ]);
       
-      if (event) setEventData(event as unknown as YIPNEvent);
       if (ticketsRes.items) setTickets(ticketsRes.items);
       if (paymentsData) setPayments(paymentsData as unknown as Transaction[]);
       
@@ -57,11 +65,12 @@ export default function EventDashboardPage({ params }: { params: Promise<{ id: s
     }
   };
 
-  useEffect(() => { loadData(); }, [id]);
+  useEffect(() => { loadData(); }, [slug]);
 
   const handleToggleCheckIn = async (ticketId: string) => {
+    if (!eventData) return;
     try {
-      const res = await toggleTicketCheckIn(ticketId, id);
+      const res = await toggleTicketCheckIn(ticketId, eventData.id);
       if (res.success) {
         setTickets(prev => prev.map(t => t.id === ticketId ? { ...t, isCheckedIn: res.isCheckedIn } : t));
         showToast(res.isCheckedIn ? 'Attendee checked in' : 'Check-in removed', 'success');
@@ -102,7 +111,7 @@ export default function EventDashboardPage({ params }: { params: Promise<{ id: s
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     link.setAttribute('href', url);
-    link.setAttribute('download', `attendees_${eventData?.title || id}.csv`);
+    link.setAttribute('download', `attendees_${eventData?.title || slug}.csv`);
     link.click();
   };
 
@@ -145,10 +154,10 @@ export default function EventDashboardPage({ params }: { params: Promise<{ id: s
         </div>
         
         <div className="flex gap-3">
-          <Link href={`/admin/events/${id}/edit`}>
+          <Link href={`/admin/events/${slug}/edit`}>
             <Button variant="ghost" icon={<Edit size={16} />}>Edit Details</Button>
           </Link>
-          <Link href={`/admin/events/${id}/scan`}>
+          <Link href={`/admin/events/${slug}/scan`}>
             <Button variant="primary" icon={<Scan size={16} />}>Scan Tickets</Button>
           </Link>
         </div>

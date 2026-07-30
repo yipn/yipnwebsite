@@ -7,8 +7,8 @@ import { RevenuePanel } from '@/components/admin/ui/RevenuePanel';
 import { getEvents } from '@/lib/admin/actions/events';
 import { YIPNEvent } from '@/types/firestore';
 
-export default function EditEventPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+export default function EditEventPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = use(params);
   const [eventData, setEventData] = useState<YIPNEvent | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -16,7 +16,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
     async function load() {
       try {
         const events = await getEvents();
-        const found = (events as YIPNEvent[]).find(i => i.id === id);
+        const found = (events as YIPNEvent[]).find(i => i.slug === slug || i.id === slug);
         if (found) setEventData(found);
       } catch (err) {
         console.error(err);
@@ -25,7 +25,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
       }
     }
     load();
-  }, [id]);
+  }, [slug]);
 
   if (loading) {
     return (
@@ -67,7 +67,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
         <div className="lg:col-span-1">
           <RevenuePanel 
             entityType="event" 
-            entityId={id} 
+            entityId={eventData.id} 
             entityName={eventData.title} 
             capacity={Number(eventData.totalTickets || 0)} 
           />

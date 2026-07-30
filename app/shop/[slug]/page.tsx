@@ -320,7 +320,7 @@ export default function ProductPage() {
     setCart(newCart);
     saveCartToStorage(newCart);
     setAddedToCart(true);
-    setTimeout(() => { setAddedToCart(false); setShowCart(true); }, 600);
+    setTimeout(() => { setAddedToCart(false); }, 600);
   };
 
   const updateCartQty = useCallback((item: CartItem, qty: number) => {

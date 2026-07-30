@@ -4,14 +4,36 @@ import React, { useEffect, useState, useRef, use } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { CheckCircle, XCircle, AlertTriangle, RefreshCcw, ArrowLeft, Loader2 } from 'lucide-react';
 import Link from 'next/link';
+import { getEvents } from '@/lib/admin/actions/events';
+import { YIPNEvent } from '@/types/firestore';
 
-export default function EventScannerPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+export default function EventScannerPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = use(params);
+  const [eventId, setEventId] = useState<string | null>(null);
   const [scanResult, setScanResult] = useState<any>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [error, setError] = useState('');
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
+
+  useEffect(() => {
+    async function loadEvent() {
+      try {
+        const events = await getEvents();
+        const found = (events as YIPNEvent[]).find(i => i.slug === slug || i.id === slug);
+        if (found) {
+          setEventId(found.id);
+        } else {
+          setError('Event not found.');
+          setIsInitializing(false);
+        }
+      } catch (err) {
+        setError('Failed to load event details.');
+        setIsInitializing(false);
+      }
+    }
+    loadEvent();
+  }, [slug]);
 
   const handleScan = async (data: string) => {
     try {
@@ -29,7 +51,7 @@ export default function EventScannerPage({ params }: { params: Promise<{ id: str
       const res = await fetch('/api/tickets/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ticketId, expectedEventId: id })
+        body: JSON.stringify({ ticketId, expectedEventId: eventId })
       });
       const result = await res.json();
       setScanResult(result);
@@ -39,7 +61,7 @@ export default function EventScannerPage({ params }: { params: Promise<{ id: str
   };
 
   const startScanner = async () => {
-    if (!scannerRef.current) return;
+    if (!scannerRef.current || !eventId) return;
     try {
       setIsScanning(true);
       setError('');
@@ -47,7 +69,7 @@ export default function EventScannerPage({ params }: { params: Promise<{ id: str
 
       await scannerRef.current.start(
         { facingMode: "environment" },
-        { fps: 15 }, // Removed qrbox so it scans the whole video feed and we can do a custom overlay
+        { fps: 15 },
         (decodedText: string) => {
           handleScan(decodedText);
         },
@@ -65,7 +87,7 @@ export default function EventScannerPage({ params }: { params: Promise<{ id: str
   };
 
   useEffect(() => {
-    // Small timeout ensures the DOM node is fully ready
+    if (!eventId) return;
     const timer = setTimeout(() => {
       scannerRef.current = new Html5Qrcode("qr-reader");
       startScanner();
@@ -77,7 +99,7 @@ export default function EventScannerPage({ params }: { params: Promise<{ id: str
         scannerRef.current.stop().catch(console.error);
       }
     };
-  }, []);
+  }, [eventId]);
 
   return (
     <div className="max-w-md mx-auto py-10 px-4 animate-in fade-in duration-500">
@@ -101,7 +123,7 @@ export default function EventScannerPage({ params }: { params: Promise<{ id: str
        `}} />
 
       <div className="mb-6 flex items-center gap-4">
-        <Link href={`/admin/events/${id}`} className="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center text-[var(--color-dark)] hover:bg-[var(--color-pale)] transition-colors">
+        <Link href={`/admin/events/${slug}`} className="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center text-[var(--color-dark)] hover:bg-[var(--color-pale)] transition-colors">
           <ArrowLeft size={18} />
         </Link>
         <h1 className="text-2xl font-bold text-[var(--color-dark)] m-0">Event Scanner</h1>

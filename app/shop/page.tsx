@@ -50,6 +50,8 @@ export default function ShopPage() {
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [variantProduct, setVariantProduct] = useState<Product | null>(null);
+  const [variantSelections, setVariantSelections] = useState<Record<string, string>>({});
   const router = useRouter();
 
   const [isSticky, setIsSticky] = useState(false);
@@ -85,6 +87,23 @@ export default function ShopPage() {
     })();
     return () => { mounted = false; };
   }, []);
+
+  /* Load cart from localStorage on mount */
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = JSON.parse(localStorage.getItem('yitp_cart') || '[]');
+        if (Array.isArray(stored) && stored.length > 0) setCart(stored);
+      } catch { /* ignore */ }
+    }
+  }, []);
+
+  /* Sync cart to localStorage on every change */
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('yitp_cart', JSON.stringify(cart));
+    }
+  }, [cart]);
 
   /* Sticky scroll listener */
   useEffect(() => {
@@ -137,11 +156,29 @@ export default function ShopPage() {
 
   /* ── Cart helpers ────────────────────────────────────────── */
   const addToCart = useCallback((product: Product) => {
+    // If product has variants, show selector modal first
+    if (product.variants && product.variants.length > 0) {
+      setVariantSelections({});
+      setVariantProduct(product);
+      return;
+    }
     setCart((prev) => {
-      const existing = prev.find((c) => c.product.id === product.id);
-      if (existing) return prev.map((c) => c.product.id === product.id ? { ...c, quantity: c.quantity + 1 } : c);
+      const key = product.id;
+      const existing = prev.find((c) => c.product.id === key && Object.keys(c.selectedVariants || {}).length === 0);
+      if (existing) return prev.map((c) => c === existing ? { ...c, quantity: c.quantity + 1 } : c);
       return [...prev, { product, quantity: 1, selectedVariants: {}, totalPrice: product.price }];
     });
+  }, []);
+
+  const addToCartWithVariants = useCallback((product: Product, variants: Record<string, string>) => {
+    setCart((prev) => {
+      // Find existing item with same product + same variant combo
+      const varKey = JSON.stringify(variants);
+      const existing = prev.find((c) => c.product.id === product.id && JSON.stringify(c.selectedVariants) === varKey);
+      if (existing) return prev.map((c) => c === existing ? { ...c, quantity: c.quantity + 1 } : c);
+      return [...prev, { product, quantity: 1, selectedVariants: variants, totalPrice: product.price }];
+    });
+    setVariantProduct(null);
   }, []);
 
   const updateCartQty = useCallback((item: CartItem, qty: number) => {
@@ -795,6 +832,73 @@ export default function ShopPage() {
           onRemove={removeFromCart}
           onCheckout={() => router.push('/checkout/products')}
         />
+      )}
+
+      {/* ═══════════════════════════════════════════════════════
+          Variant Picker Modal
+      ════════════════════════════════════════════════════════ */}
+      {variantProduct && (
+        <>
+          <div
+            className="fixed inset-0 z-[200] bg-black/50 backdrop-blur-sm"
+            onClick={() => setVariantProduct(null)}
+          />
+          <div className="fixed z-[201] bottom-0 left-0 right-0 md:bottom-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:max-w-md w-full bg-white md:rounded-[2rem] rounded-t-[2rem] p-6 shadow-2xl">
+            <div className="flex items-start justify-between mb-4">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#9B7A5C] mb-1">Select Options</p>
+                <h3 className="font-bold text-[#3d1f0d] text-xl leading-tight">{variantProduct.name}</h3>
+              </div>
+              <button onClick={() => setVariantProduct(null)} className="p-2 rounded-full hover:bg-[#f5efe6] text-[#8a6240]">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+
+            <div className="space-y-5 mb-6">
+              {(variantProduct.variants || []).map((variant: any) => (
+                <div key={variant.id || variant.name}>
+                  <p className="text-[11px] font-bold uppercase tracking-widest text-[#9B7A5C] mb-2">{variant.name || variant.label}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(variant.options || []).map((opt: any) => {
+                      const label = typeof opt === 'object' ? opt.name : opt;
+                      const hex = typeof opt === 'object' ? opt.hex : null;
+                      const selected = variantSelections[variant.name || variant.label] === label;
+                      return (
+                        <button
+                          key={label}
+                          onClick={() => setVariantSelections(prev => ({ ...prev, [variant.name || variant.label]: label }))}
+                          className={`px-3 py-1.5 rounded-full text-sm font-semibold border-2 transition-all ${selected ? 'border-[#66371B] bg-[#66371B] text-white' : 'border-[#E8DCC8] text-[#66371B] hover:border-[#8A6240]'}`}
+                        >
+                          {hex && <span className="inline-block w-3 h-3 rounded-full mr-1.5 border border-white/50" style={{ backgroundColor: hex }} />}
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <button
+              onClick={() => {
+                const allSelected = (variantProduct.variants || []).every(
+                  (v: any) => variantSelections[v.name || v.label]
+                );
+                if (!allSelected) return;
+                addToCartWithVariants(variantProduct, variantSelections);
+              }}
+              disabled={(variantProduct.variants || []).some(
+                (v: any) => !variantSelections[v.name || v.label]
+              )}
+              className="w-full py-3.5 bg-[#66371B] text-white rounded-2xl font-bold text-sm disabled:opacity-40 hover:bg-[#8A6240] transition-colors"
+            >
+              Add to Cart — Ksh {variantProduct.price.toLocaleString()}
+            </button>
+            {(variantProduct.variants || []).some((v: any) => !variantSelections[v.name || v.label]) && (
+              <p className="text-center text-[11px] text-[#9B7A5C] mt-2">Please select all options above</p>
+            )}
+          </div>
+        </>
       )}
     </>
   );

@@ -17,6 +17,7 @@ import {
   FaLeaf,
 } from 'react-icons/fa';
 import { WHATSAPP_COMMUNITY_URL } from '@/lib/constants';
+import { normalizeImageUrl } from '@/lib/media';
 
 interface YIPNEvent {
   id: string;
@@ -32,8 +33,10 @@ interface YIPNEvent {
   capacity: number;
   registered: number;
   prices: { label: string; amount: number }[];
+  pricingOptions?: { label: string; amount: number }[];
   instructor: string;
   imageUrl: string;
+  images?: string[];
   tags: string[];
   featured?: boolean;
   externalLink?: string;
@@ -85,39 +88,41 @@ export default function EventSlugPage({ params }: { params: Promise<{ slug: stri
     </div>
   );
 
-  const lowestPrice = event.prices.length ? Math.min(...event.prices.map(p => p.amount)) : 0;
+  const prices = event.prices || event.pricingOptions || [];
+  const lowestPrice = prices.length ? Math.min(...prices.map(p => p.amount)) : 0;
   const formatDate = (date: string, endDate?: string) => {
     const fmt = (d: Date) => d.toLocaleDateString('en-KE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     const d = new Date(date);
     return endDate && endDate !== date ? `${fmt(d)} – ${fmt(new Date(endDate))}` : fmt(d);
   };
 
-  const bookingUrl = event.useExternalLink && event.externalLink ? event.externalLink : `/events/${slug}/book`;
+  const bookingUrl = event.useExternalLink && event.externalLink ? event.externalLink : `/checkout/events?slug=${slug}`;
   const isExternal = event.useExternalLink && !!event.externalLink;
 
   return (
     <div className="min-h-screen bg-[#F7F1E1]">
-      {/* Hero Section */}
-      <section className="relative h-[65vh] min-h-[500px] w-full overflow-hidden">
-        <Image src={event.imageUrl || '/images/hero/hero-yoga-park-real-std.webp'} alt={event.title} fill className="object-cover" priority />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#66371B]/90 via-[#66371B]/30 to-transparent" />
-        
-        <div className="absolute top-8 left-8 z-10">
-          <button onClick={() => router.back()} className="w-12 h-12 flex items-center justify-center rounded-full bg-white/10 backdrop-blur-md text-white border border-white/20 hover:bg-white/20 transition-all">
-            <FaArrowLeft />
-          </button>
-        </div>
+      {/* Top Section */}
+      <div className="max-w-6xl mx-auto px-8 pt-12 pb-8">
+        <button onClick={() => router.back()} className="w-10 h-10 flex items-center justify-center rounded-full bg-white shadow-sm text-[#66371B] border border-[#E8DCC8] hover:bg-[#F0E8D8] transition-all mb-8">
+          <FaArrowLeft size={14} />
+        </button>
 
-        <div className="absolute bottom-12 left-0 right-0 z-10 px-8">
-          <div className="max-w-6xl mx-auto">
-             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#7ACC7A] text-[#66371B] text-[10px] font-bold uppercase tracking-widest mb-6 shadow-lg">
+        <div className="flex flex-col md:flex-row gap-10">
+          <div className="w-full md:w-1/3 shrink-0">
+            <div className="relative aspect-[3/4] rounded-[2rem] overflow-hidden shadow-2xl">
+              <Image src={normalizeImageUrl(event.imageUrl || event.images?.[0])} alt={event.title} fill className="object-cover" priority />
+            </div>
+          </div>
+          
+          <div className="w-full md:w-2/3 flex flex-col justify-end pb-4">
+             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#7ACC7A] text-[#66371B] text-[10px] font-bold uppercase tracking-widest mb-4 w-fit shadow-sm">
                <FaLeaf /> {event.type}
              </div>
-             <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold text-white mb-4 font-serif leading-tight max-w-4xl">{event.title}</h1>
-             <p className="text-xl text-white/80 max-w-2xl font-light italic">{event.subtitle}</p>
+             <h1 className="text-4xl md:text-6xl font-bold text-[#66371B] mb-4 font-serif leading-tight">{event.title}</h1>
+             <p className="text-xl text-[#9B7A5C] font-light italic">{event.subtitle}</p>
           </div>
         </div>
-      </section>
+      </div>
 
       {/* Content Section */}
       <section className="max-w-6xl mx-auto px-8 py-16">
@@ -129,7 +134,10 @@ export default function EventSlugPage({ params }: { params: Promise<{ slug: stri
               <h2 className="text-2xl font-bold text-[#66371B] mb-6 flex items-center gap-3">
                 <span className="w-8 h-px bg-[#8A6240]" /> The Experience
               </h2>
-              <p className="text-[#624632] text-lg leading-relaxed whitespace-pre-wrap">{event.description}</p>
+              <div 
+                className="text-[#624632] text-lg leading-relaxed whitespace-pre-wrap [&>p]:mb-4 [&>ul]:list-disc [&>ul]:ml-6 [&>ul]:mb-4" 
+                dangerouslySetInnerHTML={{ __html: event.description }} 
+              />
             </div>
 
             {event.includes && event.includes.length > 0 && (
@@ -161,56 +169,56 @@ export default function EventSlugPage({ params }: { params: Promise<{ slug: stri
           {/* Sidebar: Logistics & CTA */}
           <div className="lg:col-span-5">
             <div className="sticky top-24 space-y-8">
-              <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-[#E8DCC8]">
-                <div className="space-y-6 mb-10">
-                  <div className="flex items-center gap-4 text-[#66371B]">
-                    <div className="w-12 h-12 flex items-center justify-center rounded-2xl bg-[#F0E8D8] text-[#8A6240] shrink-0"><FaCalendarAlt /></div>
+              <div className="bg-white rounded-[2.5rem] p-8 shadow-[0_8px_30px_rgb(0,0,0,0.06)]">
+                <div className="space-y-8 mb-8">
+                  <div className="flex items-center gap-5 text-[#66371B]">
+                    <div className="w-12 h-12 flex items-center justify-center rounded-full bg-[#F0E8D8] text-[#66371B] shrink-0"><FaCalendarAlt size={18} /></div>
                     <div>
-                      <p className="text-[10px] uppercase font-bold text-[#9B7A5C] tracking-widest mb-0.5">When</p>
-                      <p className="font-bold text-sm">{formatDate(event.date, event.endDate)}</p>
+                      <p className="text-[10px] uppercase font-black text-[#9B7A5C] tracking-[0.15em] mb-1">When</p>
+                      <p className="font-bold text-[15px]">{formatDate(event.date, event.endDate)}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-4 text-[#66371B]">
-                    <div className="w-12 h-12 flex items-center justify-center rounded-2xl bg-[#F0E8D8] text-[#8A6240] shrink-0"><FaClock /></div>
+                  <div className="flex items-center gap-5 text-[#66371B]">
+                    <div className="w-12 h-12 flex items-center justify-center rounded-full bg-[#F0E8D8] text-[#66371B] shrink-0"><FaClock size={18} /></div>
                     <div>
-                      <p className="text-[10px] uppercase font-bold text-[#9B7A5C] tracking-widest mb-0.5">Time</p>
-                      <p className="font-bold text-sm">{event.time}</p>
+                      <p className="text-[10px] uppercase font-black text-[#9B7A5C] tracking-[0.15em] mb-1">Time</p>
+                      <p className="font-bold text-[15px]">{event.time}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-4 text-[#66371B]">
-                    <div className="w-12 h-12 flex items-center justify-center rounded-2xl bg-[#F0E8D8] text-[#8A6240] shrink-0"><FaMapMarkerAlt /></div>
+                  <div className="flex items-center gap-5 text-[#66371B]">
+                    <div className="w-12 h-12 flex items-center justify-center rounded-full bg-[#F0E8D8] text-[#66371B] shrink-0"><FaMapMarkerAlt size={18} /></div>
                     <div>
-                      <p className="text-[10px] uppercase font-bold text-[#9B7A5C] tracking-widest mb-0.5">Where</p>
-                      <p className="font-bold text-sm">{event.location}</p>
-                      <p className="text-xs text-[#9B7A5C] font-medium">{event.locationDetail}</p>
+                      <p className="text-[10px] uppercase font-black text-[#9B7A5C] tracking-[0.15em] mb-1">Where</p>
+                      <p className="font-bold text-[15px] leading-snug">{event.location}</p>
+                      <p className="text-[13px] text-[#9B7A5C] font-medium leading-snug mt-0.5">{event.locationDetail}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-4 text-[#66371B]">
-                    <div className="w-12 h-12 flex items-center justify-center rounded-2xl bg-[#F0E8D8] text-[#8A6240] shrink-0"><FaUsers /></div>
+                  <div className="flex items-center gap-5 text-[#66371B]">
+                    <div className="w-12 h-12 flex items-center justify-center rounded-full bg-[#F0E8D8] text-[#66371B] shrink-0"><FaUsers size={18} /></div>
                     <div>
-                      <p className="text-[10px] uppercase font-bold text-[#9B7A5C] tracking-widest mb-0.5">Guide</p>
-                      <p className="font-bold text-sm">{event.instructor}</p>
+                      <p className="text-[10px] uppercase font-black text-[#9B7A5C] tracking-[0.15em] mb-1">Guide</p>
+                      <p className="font-bold text-[15px]">{event.instructor}</p>
                     </div>
                   </div>
                 </div>
 
-                <div className="pt-8 border-t border-[#E8DCC8]">
-                  <div className="flex justify-between items-end mb-6">
-                    <div>
-                      <p className="text-[10px] uppercase font-bold text-[#9B7A5C] tracking-widest mb-1">Tickets from</p>
-                      <p className="text-3xl font-black text-[#66371B]">KSh {lowestPrice.toLocaleString()}</p>
-                    </div>
-                    <FaTicketAlt className="text-4xl text-[#E8DCC8]" />
+                <hr className="border-t border-[#E8DCC8] my-8" />
+
+                <div>
+                  <p className="text-[10px] uppercase font-black text-[#9B7A5C] tracking-[0.15em] mb-2">Tickets From</p>
+                  <div className="flex justify-between items-center mb-6">
+                    <p className="text-4xl font-black text-[#4A2612] tracking-tight">KSh {lowestPrice.toLocaleString()}</p>
+                    <FaTicketAlt className="text-3xl text-[#E8DCC8]" />
                   </div>
 
                   <Link 
                     href={bookingUrl}
                     target={isExternal ? "_blank" : undefined}
-                    className="w-full py-5 flex items-center justify-center gap-3 bg-[#66371B] text-white rounded-2xl font-bold text-lg shadow-xl shadow-[#66371B]/20 hover:bg-[#8A6240] hover:scale-[1.02] transition-all"
+                    className="w-full py-4 flex items-center justify-center bg-[var(--color-dark)] text-[var(--color-cream)] rounded-[1.25rem] font-bold text-lg shadow-lg shadow-[var(--color-dark)]/20 hover:bg-[var(--color-tan)] hover:-translate-y-0.5 transition-all"
                   >
-                    {isExternal ? 'Get Tickets Externally' : 'Get Tickets Now'} <FaChevronRight size={14} />
+                    {isExternal ? 'Get Tickets Externally' : 'Get Tickets Now'}
                   </Link>
-                  <p className="text-center text-[10px] text-[#9B7A5C] mt-4 font-medium italic">Secure checkout via M-Pesa</p>
+                  <p className="text-center text-[11px] text-[#9B7A5C] mt-4 font-medium italic">Secure checkout via M-Pesa</p>
                 </div>
               </div>
             </div>

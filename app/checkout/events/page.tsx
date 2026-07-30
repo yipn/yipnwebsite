@@ -3,7 +3,7 @@
 import React, { useEffect, useState, use } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Calendar, MapPin, Clock, Ticket, Check, ArrowLeft, Plus, Minus, Loader2
 } from 'lucide-react';
@@ -25,6 +25,7 @@ interface YIPNEvent {
   type: EventType;
   capacity: number;
   prices: { label: string; amount: number }[];
+  pricingOptions?: { label: string; amount: number }[];
   imageUrl: string;
   images?: string[];
 }
@@ -46,9 +47,10 @@ const formatDate = (date: string, endDate?: string) => {
   return endDate && endDate !== date ? `${fmt(d)} – ${fmt(new Date(endDate))}` : fmt(d);
 };
 
-export default function TicketBookingPage({ params }: { params: Promise<{ slug: string }> }) {
+function TicketBookingPage() {
   const { success, error } = useToast();
-  const { slug } = use(params);
+  const searchParams = useSearchParams();
+  const slug = searchParams.get('slug');
   const router = useRouter();
 
   const [event, setEvent] = useState<YIPNEvent | null>(null);
@@ -93,7 +95,8 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
   }, [slug]);
 
   const quantity = ticketInfo.attendees.length;
-  const currentPrice = event?.prices[ticketInfo.priceTierIdx]?.amount || 0;
+  const prices = event?.prices || event?.pricingOptions || [];
+  const currentPrice = prices[ticketInfo.priceTierIdx]?.amount || 0;
   const totalPrice = currentPrice * quantity;
 
   const updateQuantity = (newQty: number) => {
@@ -256,7 +259,7 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
             <ArrowLeft size={20} />
           </button>
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-[var(--color-dark)] tracking-tight font-heading">Complete Your Booking</h1>
+            <h1 className="text-2xl md:text-3xl font-bold text-[var(--color-dark)] tracking-tight font-heading">Complete Your Purchase</h1>
             <p className="text-[var(--color-muted)] text-sm mt-1">{event.title} • {formatDate(event.date)}</p>
           </div>
         </div>
@@ -412,11 +415,11 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
                       </div>
                     </div>
 
-                    {event.prices.length > 1 && (
+                    {prices.length > 1 && (
                       <div className="mt-10 pt-8 border-t border-[var(--color-pale)]">
                         <label className="block text-[11px] font-bold text-[var(--color-muted)] uppercase tracking-widest mb-4">Select Ticket Tier</label>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          {event.prices.map((p, i) => (
+                        {prices.map((p: { label: string; amount: number }, i: number) => (
                             <button
                               key={p.label}
                               onClick={() => setTicketInfo({ ...ticketInfo, priceTierIdx: i })}
@@ -450,7 +453,7 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
                     )}
 
                     <button onClick={() => setCheckoutStep('init')} className="mt-10 text-xs font-bold text-[var(--color-dark)]/40 hover:text-[var(--color-dark)] uppercase tracking-widest transition-colors">
-                      Cancel & Edit Details
+                      Cancel
                     </button>
                   </div>
                 )}
@@ -467,7 +470,7 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
 
                 <div className="space-y-6 mb-8 relative z-10">
                   <div className="flex justify-between items-center text-white/70 text-sm">
-                    <span>{event.prices[ticketInfo.priceTierIdx]?.label || 'Ticket'} × {quantity}</span>
+                    <span>{prices[ticketInfo.priceTierIdx]?.label || 'Ticket'} × {quantity}</span>
                     <span className="font-bold text-white">KSh {totalPrice.toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between items-center text-white/70 text-sm">
@@ -479,7 +482,7 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
                 <div className="pt-8 border-t border-white/10 mb-8 relative z-10">
                   <div className="flex justify-between items-end">
                     <div>
-                      <p className="text-[10px] uppercase tracking-widest text-[var(--color-tan)] font-bold mb-1">Total Payable</p>
+                      <p className="text-[10px] uppercase tracking-widest text-[var(--color-accent)] font-bold mb-1">Total Payable</p>
                       <h4 className="text-4xl font-black font-heading tracking-tight">{totalPrice === 0 ? 'FREE' : `KSh ${totalPrice.toLocaleString()}`}</h4>
                     </div>
                   </div>
@@ -490,12 +493,12 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
                     <button
                       onClick={handlePurchase}
                       disabled={isProcessing || !allNamesFilled || !ticketInfo.email}
-                      className="w-full py-5 bg-[var(--color-tan)] text-white rounded-2xl font-bold text-lg shadow-[0_8px_30px_rgba(138,98,64,0.3)] hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 flex justify-center items-center gap-2"
+                      className="w-full py-5 bg-[var(--color-accent)] text-[var(--color-dark)] rounded-2xl font-bold text-lg shadow-[0_8px_30px_rgba(122,204,122,0.3)] hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 flex justify-center items-center gap-2"
                     >
                       {isProcessing ? 'Processing...' : (totalPrice === 0 ? 'Reserve Ticket' : 'Pay with M-Pesa')}
                     </button>
                     <div className="text-center italic text-white/40 text-[10px] leading-relaxed mt-6">
-                      By proceeding, you agree to our terms of booking.<br/>Safe & Secure STK Checkout.
+                      By proceeding, you agree to our terms.<br/>Safe & Secure STK Checkout.
                     </div>
                   </div>
                 )}
@@ -506,5 +509,13 @@ export default function TicketBookingPage({ params }: { params: Promise<{ slug: 
         )}
       </div>
     </div>
+  );
+}
+
+export default function TicketBookingPageWrapper() {
+  return (
+    <React.Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-[var(--color-cream)]"><div className="w-8 h-8 border-2 border-[var(--color-tan)] border-t-transparent rounded-full animate-spin" /></div>}>
+      <TicketBookingPage />
+    </React.Suspense>
   );
 }

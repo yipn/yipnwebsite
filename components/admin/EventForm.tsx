@@ -68,13 +68,16 @@ export default function EventForm({ initialData }: { initialData?: YIPNEvent }) 
   const [prices, setPrices] = useState<PricingTier[]>(initialData?.pricingOptions || initialData?.prices || []);
   const [newPriceLabel, setNewPriceLabel] = useState('');
   const [newPriceAmount, setNewPriceAmount] = useState('');
+  const [newPriceCapacity, setNewPriceCapacity] = useState('');
 
   function addPrice() {
     const amount = Number(newPriceAmount);
+    const capacity = newPriceCapacity ? Number(newPriceCapacity) : undefined;
     if (!newPriceLabel.trim() || isNaN(amount)) return;
-    setPrices([...prices, { label: newPriceLabel.trim(), amount }]);
+    setPrices([...prices, { label: newPriceLabel.trim(), amount, capacity }]);
     setNewPriceLabel('');
     setNewPriceAmount('');
+    setNewPriceCapacity('');
     setIsDirty(true);
   }
 
@@ -258,7 +261,7 @@ export default function EventForm({ initialData }: { initialData?: YIPNEvent }) 
 
           <div className="space-y-6 border-t border-[var(--color-pale)] pt-8">
             <label className="text-[12px] font-medium text-[var(--color-dark)] uppercase tracking-wider">Pricing Options</label>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-[var(--color-light-cream)] p-4 rounded-xl border border-[var(--color-pale)]">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 bg-[var(--color-light-cream)] p-4 rounded-xl border border-[var(--color-pale)]">
               <FormField 
                 label="Option Label" 
                 value={newPriceLabel} 
@@ -271,6 +274,13 @@ export default function EventForm({ initialData }: { initialData?: YIPNEvent }) 
                 value={newPriceAmount} 
                 onChange={e => setNewPriceAmount(e.target.value)} 
                 placeholder="1500"
+              />
+              <FormField 
+                type="number"
+                label="Capacity" 
+                value={newPriceCapacity} 
+                onChange={e => setNewPriceCapacity(e.target.value)} 
+                placeholder="Unlimited if empty"
               />
               <div className="flex items-end">
                 <Button 
@@ -290,6 +300,7 @@ export default function EventForm({ initialData }: { initialData?: YIPNEvent }) 
                 <div key={i} className="flex items-center gap-2 bg-[var(--color-white)] border border-[var(--color-pale)] px-3 py-2 rounded-full text-[13px] font-medium text-[var(--color-dark)]">
                   <span className="text-[var(--color-tan)]">{p.label}:</span>
                   <span>KES {p.amount.toLocaleString()}</span>
+                  {p.capacity ? <span className="text-[11px] text-[var(--color-muted)]">({p.capacity} max)</span> : null}
                   <button type="button" onClick={() => removePrice(i)} className="text-[var(--color-alert)] hover:bg-[var(--color-light-cream)] rounded-full p-0.5 transition-colors">
                     <X size={14} />
                   </button>

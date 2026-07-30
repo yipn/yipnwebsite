@@ -104,7 +104,7 @@ export default function AdminEventsPage() {
               <Card 
                 key={item.id} 
                 className="group flex flex-col cursor-pointer overflow-hidden transition-all hover:border-[var(--color-tan)]"
-                onClick={() => router.push(`/admin/events/${item.id}/edit`)}
+                onClick={() => router.push(`/admin/events/${item.slug}/edit`)}
                 noPadding
               >
                 <div className="relative h-[200px] w-full overflow-hidden bg-[var(--color-pale)]">
@@ -152,7 +152,7 @@ export default function AdminEventsPage() {
                   
                   <div className="mt-auto pt-4 border-t border-[var(--color-pale)] flex items-center justify-between">
                     <div className="flex gap-2" onClick={e => e.stopPropagation()}>
-                      <Link href={`/admin/events/${item.id}/scan`}>
+                      <Link href={`/admin/events/${item.slug}/scan`}>
                         <Button variant="ghost" size="sm" icon={<QrCode size={14} />}>Scan</Button>
                       </Link>
                       <Button 
@@ -165,7 +165,7 @@ export default function AdminEventsPage() {
                     </div>
                     
                     <Link 
-                      href={`/admin/events/${item.id}`}
+                      href={`/admin/events/${item.slug}`}
                       className="text-[var(--color-tan)] text-[12px] font-bold flex items-center gap-1 hover:text-[var(--color-dark)] transition-all group/link"
                       onClick={e => e.stopPropagation()}
                     >
