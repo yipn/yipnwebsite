@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     });
 
     // 2. Save User State to Firestore
-    const subscriberRef = db.collection('email_subscribers').doc(email);
+    const subscriberRef = db.collection('subscribers').doc(email);
     await subscriberRef.set({
       email: email,
       status: 'active',

@@ -162,6 +162,25 @@ export async function POST(request: Request) {
           console.error('Class booking creation failed:', classErr);
         }
       }
+
+      // Save to unified payments collection
+      try {
+        const pType = orderType === 'event_ticket' ? 'ticket' : (orderType === 'class_subscription' ? 'class' : 'merchandise');
+        await adminDb.collection('payments').add({
+          transactionId: txDoc.id,
+          type: pType,
+          originalType: orderType,
+          amount: txData.amount || 0,
+          customerName: txData.meta?.name || txData.meta?.fullName || 'Unknown',
+          customerEmail: txData.meta?.email || '',
+          itemName: txData.meta?.title || txData.meta?.planLabel || txData.meta?.productName || 'Unknown Item',
+          mpesaReceiptNumber,
+          timestamp: FieldValue.serverTimestamp(),
+          status: 'success'
+        });
+      } catch (err) {
+        console.error('Failed to save to unified payments collection:', err);
+      }
     }
 
     return NextResponse.json({ ResultCode: 0, ResultDesc: 'Accepted' });

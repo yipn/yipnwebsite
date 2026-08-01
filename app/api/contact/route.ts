@@ -25,20 +25,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Valid email is required' }, { status: 400 });
     }
 
-    // 3. Send Emails
-    // A. Notify Admin
+    // 3. Save to Firestore instead of sending emails
     try {
-      await sendContactNotification({ name, email, subject, message });
-    } catch (adminError) {
-      console.error('[Contact] Admin notification failed:', adminError);
-      // We don't fail the whole request yet, just log it.
-    }
-
-    // B. Send Auto-Responder to User
-    try {
-      await sendContactAutoResponder(email, name);
-    } catch (userError) {
-      console.error('[Contact] Auto-responder failed:', userError);
+      const { getAdminDb } = await import('@/lib/firebase/admin');
+      const db = getAdminDb();
+      await db.collection('contacted').add({
+        name,
+        email,
+        subject,
+        message,
+        timestamp: new Date(),
+        status: 'unread'
+      });
+    } catch (dbError) {
+      console.error('[Contact] Failed to save to database:', dbError);
+      return NextResponse.json({ error: 'Failed to save message.' }, { status: 500 });
     }
 
     return NextResponse.json({ success: true, message: 'Message sent successfully!' });

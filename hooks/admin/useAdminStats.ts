@@ -37,7 +37,7 @@ export function useAdminStats(period: StatPeriod = '30d') {
 
         const [paymentsSnap, subSnap] = await Promise.all([
           getDocs(query(collection(db, 'payments'), where('timestamp', '>=', startTimestamp))),
-          getDocs(collection(db, 'newsletter_subscribers'))
+          getDocs(collection(db, 'subscribers'))
         ]);
 
         const payments = paymentsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));

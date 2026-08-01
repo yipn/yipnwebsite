@@ -8,11 +8,7 @@ export async function GET(request: Request) {
     const db = getAdminDb();
 
     if (type === 'dashboard') {
-      const [txSnap, classSnap] = await Promise.all([
-        db.collection('transactions').get(),
-        db.collection('class_registrations').where('status', '==', 'confirmed').get()
-      ]);
-
+      const snap = await db.collection('payments').get();
       const last7Days = Array.from({ length: 7 }, (_, i) => {
         const d = new Date();
         d.setDate(d.getDate() - i);
@@ -24,25 +20,16 @@ export async function GET(request: Request) {
         if (dateStr) chartData[dateStr] = { products: 0, tickets: 0, classes: 0 };
       });
 
-      txSnap.docs.forEach((doc: any) => {
+      snap.docs.forEach((doc: any) => {
         const d = doc.data();
-        if (d.status !== 'success' && d.status !== 'pending_verification') return;
-        if (!d.createdAt) return;
-        const dateStr = d.createdAt.toDate().toISOString().split('T')[0] as string;
+        if (d.status !== 'success') return;
+        if (!d.timestamp) return;
+        const dateStr = d.timestamp.toDate().toISOString().split('T')[0] as string;
         const entry = chartData[dateStr];
         if (entry) {
-          if (d.type === 'shop_order' || d.type === 'shop_buy_now') entry.products += (d.amount || 0);
-          if (d.type === 'event_ticket') entry.tickets += (d.amount || 0);
-        }
-      });
-
-      classSnap.docs.forEach((doc: any) => {
-        const d = doc.data();
-        if (!d.registeredAt) return;
-        const dateStr = d.registeredAt.toDate().toISOString().split('T')[0] as string;
-        const entry = chartData[dateStr];
-        if (entry) {
-          entry.classes += (Number(d.classPrice) || 1500);
+          if (d.type === 'merchandise') entry.products += (d.amount || 0);
+          if (d.type === 'ticket') entry.tickets += (d.amount || 0);
+          if (d.type === 'class') entry.classes += (d.amount || 0);
         }
       });
 
@@ -57,49 +44,26 @@ export async function GET(request: Request) {
       return NextResponse.json({ items });
     }
 
-    if (type === 'class') {
-      const snapshot = await db.collection('transactions')
-        .where('type', '==', 'class_subscription')
-        .get();
-      
-      const items = snapshot.docs.map((doc: any) => {
-        const d = doc.data();
-        return {
-          id: doc.id,
-          ...d,
-          customerName: d.meta?.name || d.meta?.fullName || 'Unknown',
-          itemName: d.meta?.planLabel || 'Class Subscription',
-          date: d.createdAt?.toDate().toISOString(),
-          timestamp: d.createdAt?.toMillis() || 0,
-          mpesaReceiptNumber: d.mpesaReceiptNumber || '',
-          status: d.status || 'pending'
-        };
-      });
-      items.sort((a: any, b: any) => b.timestamp - a.timestamp);
-      return NextResponse.json({ items });
-    }
-
-    // Default: Transactions (tickets or merchandise)
-    let query = db.collection('transactions');
+    let query = db.collection('payments') as any;
     
     if (type === 'ticket') {
-      query = query.where('type', '==', 'event_ticket') as any;
+      query = query.where('type', '==', 'ticket');
     } else if (type === 'merchandise') {
-      query = query.where('type', 'in', ['shop_order', 'shop_buy_now']) as any;
+      query = query.where('type', '==', 'merchandise');
+    } else if (type === 'class') {
+      query = query.where('type', '==', 'class');
     }
 
-    const snapshot = await (query as any).get();
+    const snapshot = await query.get();
     
     let items = snapshot.docs.map((doc: any) => {
       const data = doc.data();
       return {
         id: doc.id,
         ...data,
-        customerName: type === 'ticket' ? (data.meta?.attendees?.[0]?.name || data.meta?.name || 'Unknown') : (data.meta?.name || 'Unknown'),
-        itemName: type === 'ticket' ? (data.meta?.eventTitle || data.meta?.title || 'Event Ticket') : (data.meta?.productName || 'Shop Order'),
-        date: data.createdAt?.toDate().toISOString(),
-        timestamp: data.createdAt?.toMillis() || 0,
-        paymentStatus: data.status // 'success', 'pending', 'failed'
+        date: data.timestamp?.toDate().toISOString(),
+        timestamp: data.timestamp?.toMillis() || 0,
+        paymentStatus: data.status // 'success'
       };
     });
 

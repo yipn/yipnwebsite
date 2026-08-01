@@ -37,13 +37,17 @@ export function useSessionTimeout(
     const events = ['mousemove', 'keydown', 'touchstart', 'click']
     const handleEvent = () => reset()
     events.forEach(e => window.addEventListener(e, handleEvent))
-    reset()
+    
+    // Defer the initial reset to avoid synchronous setState inside useEffect
+    setTimeout(reset, 0)
+    
     return () => {
       events.forEach(e => window.removeEventListener(e, handleEvent))
       if (timerRef.current) clearTimeout(timerRef.current)
       if (warnTimerRef.current) clearTimeout(warnTimerRef.current)
       if (countdownRef.current) clearInterval(countdownRef.current)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   return { showWarning, secondsLeft, reset }

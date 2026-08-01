@@ -123,6 +123,11 @@ const NAV_GROUPS: NavGroup[] = [
     key: 'engagement',
     items: [
       {
+        label: 'Contacted',
+        href: '/admin/contacted',
+        icon: Mail, // We can reuse Mail or maybe another icon like MessageSquare
+      },
+      {
         label: 'Newsletter',
         href: '/admin/newsletter',
         icon: Mail,
@@ -418,7 +423,19 @@ export default function AdminShellClient({ children }: { children: ReactNode }) 
           {/* Nav Groups */}
           {NAV_GROUPS.map((group) => (
             <div key={group.key}>
-              <div className="nav-group-label">{group.label}</div>
+              <div 
+                className="nav-group-label" 
+                onClick={() => toggleGroup(group.key)}
+                style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                title={`Click to toggle ${group.label}`}
+              >
+                {group.label}
+                <ChevronRight 
+                  size={14} 
+                  className={`nav-chevron${collapsed[group.key] ? '' : ' expanded'}`} 
+                  style={{ transition: 'transform 0.2s', transform: collapsed[group.key] ? 'rotate(0deg)' : 'rotate(90deg)' }}
+                />
+              </div>
               <div className={`nav-children${collapsed[group.key] ? ' collapsed' : ' expanded'}`}>
                 {group.items.map(renderNavItem)}
               </div>

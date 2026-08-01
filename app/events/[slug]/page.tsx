@@ -214,7 +214,7 @@ export default function EventSlugPage({ params }: { params: Promise<{ slug: stri
                   <Link 
                     href={bookingUrl}
                     target={isExternal ? "_blank" : undefined}
-                    className="w-full py-4 flex items-center justify-center bg-[var(--color-dark)] text-[var(--color-cream)] rounded-[1.25rem] font-bold text-lg shadow-lg shadow-[var(--color-dark)]/20 hover:bg-[var(--color-tan)] hover:-translate-y-0.5 transition-all"
+                    className="w-full py-4 flex items-center justify-center bg-[#66371B] text-[#F7F1E1] rounded-[1.25rem] font-bold text-lg shadow-lg shadow-[#66371B]/20 hover:bg-[#8A6240] hover:-translate-y-0.5 transition-all"
                   >
                     {isExternal ? 'Get Tickets Externally' : 'Get Tickets Now'}
                   </Link>

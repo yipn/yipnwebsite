@@ -81,6 +81,7 @@ function hasSmtpConfig() {
 }
 
 export async function sendWelcomeEmail(email: string) {
+  return { success: true, mocked: true, disabled: true };
   if (!hasSmtpConfig()) {
     console.warn(`[Newsletter] SMTP not configured. Welcome email to ${email} skipped.`);
     return { success: true, mocked: true };
@@ -154,6 +155,7 @@ export async function sendNewsletterEmail({
   content: string;
   attachments?: string[];
 }) {
+  return { success: true, mocked: true, disabled: true };
   if (!hasSmtpConfig()) {
     console.warn(`[Newsletter] SMTP not configured. Newsletter to ${to} skipped.`);
     return { success: true, mocked: true };
@@ -197,6 +199,7 @@ export async function sendNewsletterEmail({
 }
 
 export async function sendContactAutoResponder(to: string, name: string) {
+  return { success: true, mocked: true, disabled: true };
   if (!hasSmtpConfig()) return { mocked: true };
 
   const htmlContent = `
@@ -225,6 +228,7 @@ export async function sendContactAutoResponder(to: string, name: string) {
 }
 
 export async function sendContactNotification(data: { name: string; email: string; subject: string; message: string }) {
+  return { success: true, mocked: true, disabled: true };
   if (!hasSmtpConfig()) return { mocked: true };
 
   const adminEmails = process.env.ADMIN_EMAILS || process.env.SMTP_USER || '';
