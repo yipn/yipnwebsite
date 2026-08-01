@@ -36,10 +36,11 @@ async function getEditions(): Promise<Edition[]> {
           id: doc.id,
           title: String(data.title || ''),
           slug: String(data.slug || ''),
-          coverUrl:
+          coverUrl: normalizeImageUrl(
             (data.coverUrl as string) ||
             (imagesSnap.docs[0]?.data()?.url as string) ||
-            '',
+            ''
+          ),
           photoCount: imagesSnap.size,
           date: dateValue,
         };

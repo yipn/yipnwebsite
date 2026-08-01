@@ -16,7 +16,28 @@ export const normalizeImageUrl = (url: string | undefined | null): string => {
   }
 
   // Handle absolute URLs (http, https, data:, etc.)
-  if (url.includes('://') || url.startsWith('data:')) return url;
+  if (url.includes('://') || url.startsWith('data:')) {
+    // If it's a storage.googleapis.com URL (but NOT already firebasestorage.googleapis.com),
+    // convert to firebasestorage.googleapis.com API format
+    if (url.includes('storage.googleapis.com') && !url.includes('firebasestorage.googleapis.com')) {
+      try {
+        const parsed = new URL(url);
+        const parts = parsed.pathname.replace(/^\//, '').split('/');
+        if (parts.length >= 2) {
+          const bucket = parts[0];
+          const rawPath = parts.slice(1).join('/');
+          return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(rawPath)}?alt=media`;
+        }
+      } catch {
+        // Fallback to original string if URL parsing fails
+      }
+    }
+    // If it's a firebasestorage.googleapis.com URL with signed parameters, strip query params so it uses alt=media
+    if (url.includes('firebasestorage.googleapis.com') && url.includes('GoogleAccessId=')) {
+      return url.split('?')[0] + '?alt=media';
+    }
+    return url;
+  }
   
   // Handle absolute local paths
   if (url.startsWith('/')) return url;

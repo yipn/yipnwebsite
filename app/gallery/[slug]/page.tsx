@@ -65,7 +65,7 @@ async function getEdition(slug: string): Promise<Edition | null> {
       slug: String(data.slug ?? ''),
       description: data.description ? String(data.description) : '',
       date: data.date ? String(data.date) : '',
-      coverUrl: data.coverUrl ? String(data.coverUrl) : '',
+      coverUrl: data.coverUrl ? normalizeImageUrl(String(data.coverUrl)) : '',
       images,
     };
   } catch {
