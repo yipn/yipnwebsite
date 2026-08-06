@@ -32,10 +32,13 @@ export const normalizeImageUrl = (url: string | undefined | null): string => {
         // Fallback to original string if URL parsing fails
       }
     }
-    // If it's a firebasestorage.googleapis.com URL with signed parameters, strip query params so it uses alt=media
-    if (url.includes('firebasestorage.googleapis.com') && url.includes('GoogleAccessId=')) {
+
+    // If it's a firebasestorage.googleapis.com URL with any query params, strip them so it uses alt=media.
+    // This avoids expired or revoked signed URLs from breaking image loading.
+    if (url.includes('firebasestorage.googleapis.com') && url.includes('?')) {
       return url.split('?')[0] + '?alt=media';
     }
+
     return url;
   }
   
