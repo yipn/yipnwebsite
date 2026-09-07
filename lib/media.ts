@@ -3,50 +3,59 @@
  * Handles local paths, Firebase Storage URLs (gs:// and https://), and fallbacks.
  */
 export const normalizeImageUrl = (url: string | undefined | null): string => {
-  if (!url) return '/images/fallback.webp';
-  
+  if (!url || typeof url !== 'string' || !url.trim()) return '/images/fallback.webp';
+  const trimmed = url.trim();
+
   // Handle gs:// URLs
-  if (url.startsWith('gs://')) {
-    const withoutGs = url.substring(5);
+  if (trimmed.startsWith('gs://')) {
+    const withoutGs = trimmed.substring(5);
     const slashIndex = withoutGs.indexOf('/');
-    if (slashIndex === -1) return url;
+    if (slashIndex === -1) return trimmed;
     const bucket = withoutGs.substring(0, slashIndex);
     const path = withoutGs.substring(slashIndex + 1);
     return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(path)}?alt=media`;
   }
 
   // Handle absolute URLs (http, https, data:, etc.)
-  if (url.includes('://') || url.startsWith('data:')) {
-    // If it's a storage.googleapis.com URL (but NOT already firebasestorage.googleapis.com),
-    // convert to firebasestorage.googleapis.com API format
-    if (url.includes('storage.googleapis.com') && !url.includes('firebasestorage.googleapis.com')) {
+  if (trimmed.includes('://') || trimmed.startsWith('data:')) {
+    // If it's a firebasestorage.googleapis.com URL
+    if (trimmed.includes('firebasestorage.googleapis.com')) {
+      // Ensure alt=media is present
+      if (!trimmed.includes('alt=media')) {
+        const separator = trimmed.includes('?') ? '&' : '?';
+        return `${trimmed}${separator}alt=media`;
+      }
+      // Return URL with tokens and parameters intact
+      return trimmed;
+    }
+
+    // If it's a storage.googleapis.com URL (standard GCS URL format)
+    if (trimmed.includes('storage.googleapis.com')) {
       try {
-        const parsed = new URL(url);
+        const parsed = new URL(trimmed);
         const parts = parsed.pathname.replace(/^\//, '').split('/');
         if (parts.length >= 2) {
           const bucket = parts[0];
           const rawPath = parts.slice(1).join('/');
-          return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(rawPath)}?alt=media`;
+          // If it had a token in search params, retain it
+          const token = parsed.searchParams.get('token');
+          const tokenParam = token ? `&token=${token}` : '';
+          return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(rawPath)}?alt=media${tokenParam}`;
         }
       } catch {
         // Fallback to original string if URL parsing fails
       }
+      return trimmed;
     }
 
-    // If it's a firebasestorage.googleapis.com URL with any query params, strip them so it uses alt=media.
-    // This avoids expired or revoked signed URLs from breaking image loading.
-    if (url.includes('firebasestorage.googleapis.com') && url.includes('?')) {
-      return url.split('?')[0] + '?alt=media';
-    }
-
-    return url;
+    return trimmed;
   }
   
   // Handle absolute local paths
-  if (url.startsWith('/')) return url;
+  if (trimmed.startsWith('/')) return trimmed;
   
   // Fallback: prepend slash for relative paths
-  return `/${url}`;
+  return `/${trimmed}`;
 };
 
 /**

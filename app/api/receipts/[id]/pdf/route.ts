@@ -2,6 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase/admin';
 import { generateMerchandiseReceiptPDFBuffer } from '@/lib/pdf';
 
+/** Safely extract a Date object from Firestore Timestamp | string | Date | undefined */
+function safeToDate(val: any): Date {
+  if (!val) return new Date();
+  if (typeof val.toDate === 'function') return val.toDate();
+  if (val instanceof Date) return val;
+  if (typeof val === 'string') return new Date(val);
+  return new Date();
+}
+
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -27,17 +36,18 @@ export async function GET(
     }
 
     const customerName = data.meta?.name || data.meta?.fullName || 'Valued Customer';
-    const purchaseDate = data.createdAt ? data.createdAt.toDate().toLocaleDateString('en-KE', {
+    const createdDate = safeToDate(data.createdAt);
+    const purchaseDate = createdDate.toLocaleDateString('en-KE', {
       day: 'numeric',
       month: 'short',
       year: 'numeric'
-    }) : new Date().toLocaleDateString();
+    });
     
-    const purchaseTime = data.createdAt ? data.createdAt.toDate().toLocaleTimeString('en-KE', {
+    const purchaseTime = createdDate.toLocaleTimeString('en-KE', {
       hour: '2-digit',
       minute: '2-digit',
       hour12: true
-    }) : new Date().toLocaleTimeString();
+    });
 
     const receiptData = {
       orderId: data.reference || id,

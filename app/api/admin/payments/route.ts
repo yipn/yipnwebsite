@@ -1,6 +1,21 @@
 import { NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase/admin';
 
+/** Safely convert Firestore Timestamp | string | Date | undefined → ISO string | null */
+function safeTimestamp(val: any): string | null {
+  if (!val) return null;
+  if (typeof val.toDate === 'function') return val.toDate().toISOString();
+  if (val instanceof Date) return val.toISOString();
+  if (typeof val === 'string') return val;
+  return null;
+}
+
+/** Extract YYYY-MM-DD date string from a polymorphic timestamp */
+function safeDate(val: any): string | null {
+  const iso = safeTimestamp(val);
+  return iso ? iso.split('T')[0] ?? null : null;
+}
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -24,7 +39,8 @@ export async function GET(request: Request) {
         const d = doc.data();
         if (d.status !== 'success') return;
         if (!d.timestamp) return;
-        const dateStr = d.timestamp.toDate().toISOString().split('T')[0] as string;
+        const dateStr = safeDate(d.timestamp);
+        if (!dateStr) return;
         const entry = chartData[dateStr];
         if (entry) {
           if (d.type === 'merchandise') entry.products += (d.amount || 0);
@@ -61,8 +77,8 @@ export async function GET(request: Request) {
       return {
         id: doc.id,
         ...data,
-        date: data.timestamp?.toDate().toISOString(),
-        timestamp: data.timestamp?.toMillis() || 0,
+        date: safeTimestamp(data.timestamp),
+        timestamp: typeof data.timestamp?.toMillis === 'function' ? data.timestamp.toMillis() : (data.timestamp ? new Date(data.timestamp).getTime() : 0),
         paymentStatus: data.status // 'success'
       };
     });

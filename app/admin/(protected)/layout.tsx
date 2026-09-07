@@ -7,7 +7,7 @@ export default async function ProtectedAdminLayout({ children }: { children: Rea
   const admin = await getAdminFromCookies();
   
   if (!admin) {
-    redirect('/admin/login');
+    redirect('/admin');
   }
 
   return <AdminShellClient>{children}</AdminShellClient>;

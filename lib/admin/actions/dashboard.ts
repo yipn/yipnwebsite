@@ -20,9 +20,9 @@ export async function getDashboardStats() {
     registrationsSnap
   ] = await Promise.all([
     db.collection('blog_posts').get(),
-    db.collection('gallery_editions').get(),
+    db.collection('galleryEditions').get(),
     db.collection('products').get(),
-    db.collection('newsletter_subscribers').get(),
+    db.collection('subscribers').get(),
     getDashboardPayments(),
     db.collection('tickets').get(),
     db.collection('class_registrations').get()

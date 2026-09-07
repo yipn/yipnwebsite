@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { Save, Image as ImageIcon, Loader2, Upload, Bell } from 'lucide-react';
 import { 
   useAdminToast, 
@@ -52,6 +52,19 @@ const TAB_OPTIONS = [
 ];
 
 export default function AdminMediaPage() {
+  return (
+    <Suspense fallback={
+      <div className="flex flex-col items-center justify-center p-20 text-[var(--color-muted)]">
+        <Loader2 className="animate-spin mb-4" size={32} />
+        <p>Loading content editor...</p>
+      </div>
+    }>
+      <AdminMediaPageInner />
+    </Suspense>
+  );
+}
+
+function AdminMediaPageInner() {
   const { showToast } = useAdminToast();
   const searchParams = useSearchParams();
   const initialTab = searchParams.get('tab') || 'home';

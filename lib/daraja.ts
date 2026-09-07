@@ -8,8 +8,19 @@
  * never exposed to the client.
  */
 
-const DARAJA_AUTH_URL = 'https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials';
-const DARAJA_STK_URL = 'https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest';
+const DARAJA_HOSTS = {
+  sandbox: 'https://sandbox.safaricom.co.ke',
+  production: 'https://api.safaricom.co.ke',
+} as const;
+
+function getDarajaHost(): string {
+  const env = (process.env.DARAJA_ENVIRONMENT || 'sandbox').toLowerCase();
+  if (env === 'production' || env === 'live') return DARAJA_HOSTS.production;
+  return DARAJA_HOSTS.sandbox;
+}
+
+const getDarajaAuthUrl = () => `${getDarajaHost()}/oauth/v1/generate?grant_type=client_credentials`;
+const getDarajaStkUrl = () => `${getDarajaHost()}/mpesa/stkpush/v1/processrequest`;
 
 // ─── Token Cache ──────────────────────────────────────────────────────────────
 let cachedToken: string | null = null;
@@ -35,7 +46,7 @@ export async function getDarajaAccessToken(): Promise<string> {
 
   const credentials = Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
 
-  const res = await fetch(DARAJA_AUTH_URL, {
+  const res = await fetch(getDarajaAuthUrl(), {
     method: 'GET',
     headers: {
       Authorization: `Basic ${credentials}`,
@@ -144,7 +155,7 @@ export async function initiateStkPush(params: StkPushParams): Promise<StkPushRes
 
   console.log('Daraja STK Push →', params.reference, formattedPhone, `KSh ${params.amount}`);
 
-  const res = await fetch(DARAJA_STK_URL, {
+  const res = await fetch(getDarajaStkUrl(), {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,

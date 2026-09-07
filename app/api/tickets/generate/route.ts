@@ -44,21 +44,21 @@ export async function POST(request: Request) {
         }
         
         // Robust attendee extraction
-        if (data.meta.attendees && Array.isArray(data.meta.attendees) && data.meta.attendees.length > 0) {
+        if (data.meta?.attendees && Array.isArray(data.meta.attendees) && data.meta.attendees.length > 0) {
           attendees = data.meta.attendees;
         } else {
-          attendees = [{ name: data.meta.name || 'Yogi' }];
+          attendees = [{ name: data.meta?.name || 'Yogi' }];
         }
 
-        buyerEmail = data.meta.email;
-        buyerPhone = data.phone || data.meta.phone;
+        buyerEmail = data.meta?.email || '';
+        buyerPhone = data.phone || data.meta?.phone || '';
         
         eventData = {
-           id: data.meta.eventId,
-           title: data.meta.eventTitle,
-           date: data.meta.eventDate,
-           time: data.meta.eventTime,
-           location: data.meta.eventLocation
+           id: data.meta?.eventId,
+           title: data.meta?.eventTitle,
+           date: data.meta?.eventDate,
+           time: data.meta?.eventTime,
+           location: data.meta?.eventLocation
         };
         
         // Mark as generated

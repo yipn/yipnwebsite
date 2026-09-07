@@ -33,31 +33,38 @@ export async function POST(req: NextRequest) {
 
     await subRef.set(subscriberData, { merge: true });
 
-    // 3. Fetch Day 1 Template
+    // 3. Fetch Day 1 Template (with built-in fallback)
     const templateDoc = await db.collection('course_templates').doc('day-1').get();
-    
-    if (!templateDoc.exists) {
-      // Diagnostic: check if collection has ANYTHING
-      const allTemplates = await db.collection('course_templates').limit(5).get();
-      const existingIds = allTemplates.docs.map(d => d.id);
-      
-      console.error(`[Course Signup] Template "day-1" missing. Found IDs: ${existingIds.join(', ')}`);
-      
-      return NextResponse.json({ 
-        error: 'Course content not initialized. Please run /api/course/seed',
-        debug: {
-          searchingFor: 'day-1',
-          foundInCollection: existingIds,
-          collection: 'course_templates',
-          tip: 'Visit /api/course/seed in your browser and wait for "success": true.'
-        }
-      }, { status: 500 });
-    }
 
-    const template = templateDoc.data();
+    const DEFAULT_DAY1_TEMPLATE = {
+      subject: "Day 1/5: Your first breath of fresh air 🌿",
+      htmlContent: `
+        <div style="font-family: 'Georgia', serif; color: #333; line-height: 1.8;">
+          <h2 style="color: #66371B;">Welcome to Your 5-Day Wellness Journey 🌿</h2>
+          <p>Congratulations on taking the first step! Today we begin with <strong>conscious breathing</strong> — the foundation of every yoga practice.</p>
+          <h3 style="color: #66371B;">Today's Practice: 4-7-8 Breathing</h3>
+          <ol>
+            <li>Find a comfortable seated position outdoors if possible.</li>
+            <li>Inhale through your nose for <strong>4 counts</strong>.</li>
+            <li>Hold your breath for <strong>7 counts</strong>.</li>
+            <li>Exhale slowly through your mouth for <strong>8 counts</strong>.</li>
+            <li>Repeat 4 times.</li>
+          </ol>
+          <p>This simple technique activates your parasympathetic nervous system and reduces stress.</p>
+          <p style="margin-top: 24px; color: #888; font-size: 14px;">Tomorrow: we'll explore gentle morning stretches. See you then! 🧘‍♀️</p>
+        </div>
+      `,
+      links: [] as { url: string; label: string }[],
+    };
+
+    const template = templateDoc.exists ? templateDoc.data() : DEFAULT_DAY1_TEMPLATE;
+
+    if (!templateDoc.exists) {
+      console.warn('[Course Signup] Using built-in Day 1 fallback template. Seed course_templates for custom content.');
+    }
     
     // Build full HTML with links
-    let fullContent = template?.htmlContent || '';
+    let fullContent = template?.htmlContent || DEFAULT_DAY1_TEMPLATE.htmlContent;
     if (template?.links && template.links.length > 0) {
       fullContent += '<div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #eee;">';
       template.links.forEach((link: any) => {

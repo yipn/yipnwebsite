@@ -61,20 +61,32 @@ export async function POST(req: NextRequest) {
       ),
     );
 
+    const downloadToken = crypto.randomUUID();
+
     const attempts: string[] = [];
     for (const bucketName of candidates) {
       try {
         const bucket = adminStorage.bucket(bucketName);
         const storageFile = bucket.file(filename);
         await storageFile.save(buffer, {
-          metadata: { contentType: safeFile.type || 'application/octet-stream' },
+          metadata: {
+            contentType: safeFile.type || 'application/octet-stream',
+            metadata: {
+              firebaseStorageDownloadTokens: downloadToken,
+            },
+          },
           resumable: false,
         });
-        const [signedUrl] = await storageFile.getSignedUrl({
-          action: 'read',
-          expires: '03-01-2500',
-        });
-        return NextResponse.json({ success: true, url: signedUrl, path: filename, bucket: bucketName });
+
+        // Try to make publicly readable as well if permitted by bucket policy
+        try {
+          await storageFile.makePublic();
+        } catch {
+          // Uniform bucket-level access or fine-grained rules handled by token
+        }
+
+        const downloadUrl = `https://firebasestorage.googleapis.com/v0/b/${bucketName}/o/${encodeURIComponent(filename)}?alt=media&token=${downloadToken}`;
+        return NextResponse.json({ success: true, url: downloadUrl, path: filename, bucket: bucketName });
       } catch (err) {
         const reason = err instanceof Error ? err.message : 'Unknown storage error';
         attempts.push(`${bucketName}: ${reason}`);
